@@ -543,6 +543,10 @@ namespace hq::print
 				for (std::size_t i = 0; i < bd.per.size(); ++i) if (std::hypot(bd.per[i].first + HX - px, bd.per[i].second + HZ - pz) < .9) bd.cut[i] = 1;
 			}
 			if (Ln > .05) { bd.devSum += d * n; bd.devN += n; }
+			// a bite of the blades every so far along the cut
+			static double s_snip = 0;
+			s_snip += Ln;
+			if (s_snip > 1.8) { s_snip = 0; Audio::Take("snip_", .7f, .08f); }
 			// the blades point along the chalk line (its edge at the nearest point), the way the cut is going
 			{
 				const bool alongX = std::abs(std::abs(qz) - OZ) < 1e-6 && std::abs(qx) < OX - .4;
@@ -567,6 +571,7 @@ namespace hq::print
 			// the cut piece stays lying where it was cut, the rest of the hide round it (the hole showed bare wood until the
 			// cover came in)
 			g_hideCleared = true; DrawHide();
+			Audio::Play({ "snip_end", .8f, 1.f });
 			DrawCover(false); PlaceRig();
 			for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, false);
 			After(.9, [] {
@@ -723,6 +728,14 @@ namespace hq::print
 			} else if (ph == "glue") {
 				if (pressed) { bd.drag = true; g_lastPX = 1e9; }
 				if (released) { bd.drag = false; g_lastPX = 1e9; }
+				// the brush's sound follows how fast it's moving on the leather
+				{
+					static double s_px = hx, s_pz = hz, s_v = 0;
+					const double sp = dt > 0 ? std::hypot(hx - s_px, hz - s_pz) / dt : 0;
+					s_px = hx; s_pz = hz;
+					s_v += ((bd.drag && down ? std::min(1.0, sp / 25.0) : 0.0) - s_v) * std::min(1.0, dt * 10);
+					Audio::SetLoop("loop_glue", static_cast<float>(s_v) * .9f);
+				}
 				bd.brX = hx; bd.brZ = hz;
 				Scene::Place(idBrush, L(hx, bd.drag ? Y0 + .25 : Y0 + 4, hz), {});
 				if (bd.drag && down) {
@@ -730,6 +743,7 @@ namespace hq::print
 					Label("Pasted " + std::to_string((int)std::round(std::min(1.0, c / .92) * 100)) + "%");
 					if (c >= .92) {
 						bd.drag = false; bd.phase = "pasted"; Label("Pasted", 1); DrawCover(true); g_coverDirty = false;
+						Audio::SetLoop("loop_glue", 0.f);
 						After(.6, StartPlace);
 					}
 				}

@@ -3,6 +3,8 @@
 
   creak_0..4   the press: dheming, "Wood_Creak_03.wav", freesound.org/s/177778 (CC BY 4.0; credited in CREDITS.md)
   paper_0..3   the sheet: keweldog, "rustling paper", freesound.org/s/181774 (CC0)
+  snip_0..4    the scissors biting through the leather, snip_end the last cut: generated with ElevenLabs (Dan's account)
+  loop_glue    the brush spreading paste, made to loop: generated with ElevenLabs (Dan's account)
 """
 import os, wave
 import numpy as np
@@ -40,4 +42,13 @@ if __name__ == '__main__':
     x, r = read(os.path.join(HERE, 'sound_src', 'rustling-paper_keweldog.wav'))
     for i, (a, b) in enumerate(((.3, 1.6), (1.7, 2.6), (2.6, 3.4), (3.4, 4.3))):
         write(f'paper_{i}', take(x, r, a, b, .6))
+    x, r = read(os.path.join(HERE, 'sound_src', 'scissors_leather_elevenlabs.wav'))
+    for i, (a, b) in enumerate(((.3, .75), (.85, 1.25), (1.4, 1.75), (1.75, 2.1), (2.15, 2.5))):
+        write(f'snip_{i}', take(x, r, a, b, .65))
+    write('snip_end', take(x, r, 2.5, 3.0, .7))
+    x, r = read(os.path.join(HERE, 'sound_src', 'glue_brush_elevenlabs.wav'))
+    y = take(x, r, .4, 11.6, .6)
+    xf = int(.25 * 48000)                       # seamless: the tail crossfaded into the head
+    y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
+    write('loop_glue', y)
     print(sorted(os.listdir(OUT)))
