@@ -86,8 +86,9 @@ namespace hq::print
 				{ "paper", { L(100, 152, -60), L(150, 82, 0) } }, { "pull", { L(115, 128, -150), L(8, 82, 0) } },
 				{ "bind", { L(TX + 12, Y0 + 44, TZ - 52), L(TX + 11, Y0 + 2, TZ - 14) } }, { "cut", { L(TX + 12, Y0 + 66, TZ - 50), L(TX + 12, Y0, TZ - 12) } },
 				{ "cover", { L(TX + 12, Y0 + 72, TZ - 54), L(TX + 12, Y0, TZ - 1) } } };
+			// the preview's views, stood back a third further and a little wider, so the press and bench sit in the frame
 			const auto& v = views.at(n);
-			Scene::SetEye(v.first, v.second, 38.0f);
+			Scene::SetEye(v.second + (v.first - v.second) * 1.35, v.second, 44.0f);
 		}
 
 		// the mouse onto a level plane at three.js height y (the preview's hitY): false if it misses
@@ -832,15 +833,18 @@ namespace hq::print
 		for (int k = 0; k < 5; ++k) { Scene::Hide(idMark[k], true); Scene::Hide(idHole[k], true); }
 		for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], true);
 		Scene::Place(idFloor, { 0, 0, 0 }, {});
-		// the preview's room: dark, a warm candle
+		// a workshop by day: soft daylight from a window to the left, a cool sky fill, a warm bounce off the floor,
+		// a dim warm room behind (no candle: it put a hot sheen on everything)
 		Render3D::Frame place;
 		place.own = true;
-		place.backdrop[0] = .09f; place.backdrop[1] = .067f; place.backdrop[2] = .047f;
-		place.keyColor[0] = 1.f; place.keyColor[1] = .85f; place.keyColor[2] = .7f;
-		place.sky[0] = .12f; place.sky[1] = .1f; place.sky[2] = .09f; place.ground[0] = .05f; place.ground[1] = .04f; place.ground[2] = .03f;
-		const V candle = L(-110, 200, -140);
-		place.lamp[0] = (float)candle.x; place.lamp[1] = (float)candle.y; place.lamp[2] = (float)candle.z; place.lamp[3] = 700;
-		place.lampColor[0] = 1.6f; place.lampColor[1] = 1.1f; place.lampColor[2] = .6f;
+		place.backdrop[0] = .15f; place.backdrop[1] = .13f; place.backdrop[2] = .11f;
+		{
+			const float d[3] = { -.45f, -.35f, .82f }; const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+			for (int k = 0; k < 3; ++k) place.keyDir[k] = d[k] / l;
+		}
+		place.keyColor[0] = 1.15f; place.keyColor[1] = 1.1f; place.keyColor[2] = 1.02f;
+		place.sky[0] = .30f; place.sky[1] = .32f; place.sky[2] = .36f; place.ground[0] = .13f; place.ground[1] = .105f; place.ground[2] = .08f;
+		place.lamp[3] = 0;
 		Scene::SetPlace(place);
 		Scene::SetShadowBox({ 20, 0, 60 }, 260, 160);
 		View("idle");

@@ -68,16 +68,16 @@ def make_textures():
 
 # material -> (diffuse, normal, glossiness, specular strength)
 MATS = {
-    'wood':    ('presswood', 'presswood_n', 30, .25),
-    'iron':    ('pressiron', 'hq_flat_n', 60, .9),
-    'stone':   ('pressstone', 'hq_flat_n', 40, .5),
-    'cloth':   ('presscloth', 'hq_flat_n', 8, .05),
-    'steel':   ('hqsteel', 'hq_flat_n', 120, 1.4),
-    'bristle': ('hqbristle', 'hq_flat_n', 8, .05),
-    'drum':    ('hqinkdrum', 'hq_flat_n', 150, 1.1),
-    'forme':   ('hqforme', 'hq_flat_n', 70, .7),
-    'sheet':   ('hqsheet', 'hq_flat_n', 8, .05),
-    'printed': ('hqsheet_printed', 'hq_flat_n', 8, .05),
+    'wood':    ('presswood', 'presswood_n', 20, .06),
+    'iron':    ('pressiron', 'hq_flat_n', 40, .3),
+    'stone':   ('pressstone', 'hq_flat_n', 20, .1),
+    'cloth':   ('presscloth', 'hq_flat_n', 8, .02),
+    'steel':   ('hqsteel', 'hq_flat_n', 90, .7),
+    'bristle': ('hqbristle', 'hq_flat_n', 8, .02),
+    'drum':    ('hqinkdrum', 'hq_flat_n', 90, .45),
+    'forme':   ('hqforme', 'hq_flat_n', 50, .25),
+    'sheet':   ('hqsheet', 'hq_flat_n', 8, .01),
+    'printed': ('hqsheet_printed', 'hq_flat_n', 8, .01),
 }
 
 def shader(nif, mat, cache):
@@ -228,7 +228,7 @@ def add_shape(nif, kids, name, pos, uv, nrm, col, tris, sh, flags=0x0008000E, al
     T, B = tangents(pos, uv, nrm, tris)
     kids.append(nif.trishape(name, pos, uv, nrm, T, B, col, tris, sh, flags, alpha))
 
-MATS['floor'] = ('pressfloor', 'hq_flat_n', 15, .1)
+MATS['floor'] = ('pressfloor', 'hq_flat_n', 10, .02)
 
 def build_lab_tools():
     tools = json.load(open(os.path.join(HERE, 'tools.json')))

@@ -39,9 +39,9 @@ def textures():
 
 
 MATS.update({
-    'papertop': ('hqpapertop', 'hq_flat_n', 8, .05), 'pageedges': ('hqpageedges', 'hq_flat_n', 8, .05),
-    'hide': ('hqhide', 'hq_flat_n', 20, .15), 'cover': ('hqcover', 'hq_flat_n', 25, .2),
-    'pasted': ('hqcover_pasted', 'hq_flat_n', 60, .45), 'string': ('hqstring', 'hq_flat_n', 8, .05),
+    'papertop': ('hqpapertop', 'hq_flat_n', 8, .01), 'pageedges': ('hqpageedges', 'hq_flat_n', 8, .01),
+    'hide': ('hqhide', 'hq_flat_n', 15, .04), 'cover': ('hqcover', 'hq_flat_n', 15, .05),
+    'pasted': ('hqcover_pasted', 'hq_flat_n', 40, .15), 'string': ('hqstring', 'hq_flat_n', 8, .01),
     'gold': ('hqgold', 'hq_flat_n', 80, .8), 'hole': ('hqhole', 'hq_flat_n', 8, .0),
 })
 
