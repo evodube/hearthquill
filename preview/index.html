@@ -866,7 +866,7 @@ const STEPS=[
  {t:'Ink the type',h:'Hold and roll the roller up and down across the type until every line is evenly dark. Rolling the same spot far too many times over-inks it. Press Done when it looks even.'},
  {t:'Lay the paper',h:'Drag the sheet onto the inked type and let go. The frisket and tympan then fold down over it and the carriage runs in.'},
  {t:'Pull the press',h:'Two pulls with the bed fully under the platen. Hold the mouse and drag right to pull the bar round (or hold Space), and let go in the gold band. Pulling too far tears the paper.'},
- {t:'Bind the book',h:'Punch five holes along the spine (click each gold mark) and sew the string through them; it ties off. Cut the cover from a hide of this run's Leather with the shears: hold and drag along the chalk line all the way round. Brush paste over the leather, drag the book onto it, then drag the free side over to fold the leather round the spine and over the top.'}];
+ {t:'Bind the book',h:'Punch five holes along the spine (click each gold mark) and sew the string through them; it ties off. Cut the cover from a hide of this run\'s Leather with the shears: hold and drag along the chalk line all the way round. Brush paste over the leather, drag the book onto it, then drag the free side over to fold the leather round the spine and over the top.'}];
 function dots(i){$('stepDots').innerHTML=STEPS.map((_,k)=>`<i class="${k<i?'done':k===i?'on':''}"></i>`).join('')}
 dots(-1);
 const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}};
