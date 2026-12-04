@@ -47,7 +47,7 @@ if __name__ == '__main__':
         write(f'snip_{i}', take(x, r, a, b, .65))
     write('snip_end', take(x, r, 2.5, 3.0, .7))
     x, r = read(os.path.join(HERE, 'sound_src', 'glue_brush_elevenlabs.wav'))
-    y = take(x, r, .4, 11.6, .6)
+    y = take(x, r, .5, 9.6, .6)
     xf = int(.25 * 48000)                       # seamless: the tail crossfaded into the head
     y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
     write('loop_glue', y)
