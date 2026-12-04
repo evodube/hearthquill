@@ -1,4 +1,5 @@
 #include "Reader.h"
+#include "Audio.h"
 
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui.h>
@@ -114,6 +115,7 @@ namespace hq::reader
 			const int ni = v.i + dir * 2;
 			if (ni < 0 || ni >= n) return;
 			v.to = ni; v.t = 0;
+			Audio::Take("flip_", .45f, .08f);   // the page turning
 		};
 		if (ImGui::IsItemClicked()) turn(ImGui::GetIO().MousePos.x > spine ? 1 : -1);
 		if (keys) {

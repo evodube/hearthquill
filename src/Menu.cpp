@@ -1,6 +1,7 @@
 // The preview's menu in ImGui. Each action is the preview's function of the same name, ported onto the same `state`
 // object (nlohmann::json S); after each one the state goes to the game thread (sync::FromPage), as the page's save() did.
 #include "Menu.h"
+#include "Audio.h"
 
 #include "Book.h"
 #include "BookPool.h"
@@ -345,6 +346,7 @@ namespace hq::menu
 				S["sold"][title] = S["sold"].value(title, 0) + 1;
 			}
 			S["gold"] = S.value("gold", 0) + got;
+			if (got > 0) Audio::Take("coins_", .6f, .05f);
 			S["xp"] = S.value("xp", 0) + xp;
 			s2["n"] = s2.value("n", 0) - n;
 			if (s2.value("n", 0) <= 0) S["stock"].erase(i);
@@ -403,7 +405,7 @@ namespace hq::menu
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", b.value("title", "").c_str()); ImGui::PopFont();
 				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str());
 				ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
-				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; }
+				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; Audio::Play({ "bookopen_0", .55f, 1.f }); }
 				ImGui::SameLine();
 				if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
 				ImGui::SameLine();
@@ -473,7 +475,7 @@ namespace hq::menu
 				ImGui::TextWrapped("Printing copies takes a printing press. Buy one and print from here, any time the menu is open.");
 				if (Btn("Buy a printing press, 1,000g", true)) {
 					if (S.value("gold", 0) < kPressCost) g_pressWarn = "You need 1,000 gold.";
-					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); }
+					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); Audio::Take("coins_", .6f, .05f); }
 				}
 				if (!g_pressWarn.empty()) ImGui::TextColored(SMUDGED, "%s", g_pressWarn.c_str());
 				ImGui::EndChild();
@@ -518,7 +520,7 @@ namespace hq::menu
 						ImGui::PushID(i);
 						if (Btn(("Buy " + std::to_string(miss) + " (" + std::to_string(miss * it.value) + "g)").c_str())) {
 							if (S.value("gold", 0) < miss * it.value) g_pWarn = "Not enough gold.";
-							else { S["gold"] = S.value("gold", 0) - miss * it.value; S["inv"][it.key] = have + miss; Save(); }
+							else { S["gold"] = S.value("gold", 0) - miss * it.value; S["inv"][it.key] = have + miss; Save(); Audio::Take("coins_", .5f, .05f); }
 						}
 						ImGui::PopID();
 					}

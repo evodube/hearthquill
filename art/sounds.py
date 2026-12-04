@@ -5,8 +5,14 @@
   paper_0..3   the sheet: keweldog, "rustling paper", freesound.org/s/181774 (CC0)
   snip_0..4    the scissors biting through the leather, snip_end the last cut: generated with ElevenLabs (Dan's account)
   loop_glue    the brush spreading paste, made to loop: generated with ElevenLabs (Dan's account)
+  from Kenney's RPG Audio (kenney.nl, CC0), in sound_src/kenney:
+    place_0..2   the book block set on the cover (bookPlace)      leather_0..1  folding the cover over (handleSmallLeather)
+    hide_0       the hide laid out to cut (dropLeather)           bookclose_0   the bound book done (bookClose)
+    coins_0..1   selling, buying (handleCoins)                    flip_0..2     turning pages in the reader (bookFlip)
+    bookopen_0   opening a book to read (bookOpen)                click_0       the awl through the last sheet (metalClick)
+    latch_0      the frisket and tympan coming down (metalLatch)
 """
-import os, wave
+import os, subprocess, wave
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +27,10 @@ def read(p):
     else:
         x = np.frombuffer(b, np.int16) / 32768.
     return x.reshape(-1, c).mean(1), r
+
+def read_ogg(p):
+    raw = subprocess.run(['ffmpeg', '-v', 'quiet', '-i', p, '-f', 's16le', '-ac', '1', '-ar', '48000', '-'], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, '<i2') / 32768., 48000
 
 def take(x, r, t0, t1, peak=.7):
     y = x[int(t0 * r):int(t1 * r)].copy()
@@ -51,4 +61,12 @@ if __name__ == '__main__':
     xf = int(.25 * 48000)                       # seamless: the tail crossfaded into the head
     y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
     write('loop_glue', y)
+    K = os.path.join(HERE, 'sound_src', 'kenney')
+    for out, files, peak in (('place', ['bookPlace1', 'bookPlace2', 'bookPlace3'], .7), ('leather', ['handleSmallLeather', 'handleSmallLeather2'], .6),
+                             ('hide', ['dropLeather'], .6), ('bookclose', ['bookClose'], .7), ('coins', ['handleCoins', 'handleCoins2'], .55),
+                             ('flip', ['bookFlip1', 'bookFlip2', 'bookFlip3'], .5), ('bookopen', ['bookOpen'], .55), ('click', ['metalClick'], .5),
+                             ('latch', ['metalLatch'], .45)):
+        for i, f in enumerate(files):
+            x, r = read_ogg(os.path.join(K, f + '.ogg'))
+            write(f'{out}_{i}', take(x, r, 0, len(x) / r, peak))
     print(sorted(os.listdir(OUT)))

@@ -282,7 +282,7 @@ namespace hq::print
 				After(.6, [d] {
 					Label(""); View("pull");
 					Audio::Play({ "creak_0", .35f, 1.25f });   // the frisket and tympan's hinges
-					TweenTo(frisketA, DEG(-134), .7, [d] { TweenTo(tympanA, DEG(-136), .9, [d] { bedTarget = -BEDX; After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
+					TweenTo(frisketA, DEG(-134), .7, [d] { Audio::Play({ "latch_0", .45f, 1.1f }); TweenTo(tympanA, DEG(-136), .9, [d] { Audio::Play({ "latch_0", .5f, .9f }); bedTarget = -BEDX; After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
 				});
 			}
 		}
@@ -515,6 +515,7 @@ namespace hq::print
 			Scene::Hide(idNeedle, true); Scene::Hide(idAwl, true);
 			Scene::Hide(idHide, false); Scene::Place(idHide, L(HX, Y0 + .12, HZ), {});
 			g_hideCleared = false; DrawHide();
+			Audio::Play({ "hide_0", .6f, 1.f });
 			Scene::Hide(idShears, false); bd.shX = HX - OX - 5; bd.shZ = HZ - OZ;
 			Label("Cut the cover from this run's Leather: shears along the chalk line");
 		}
@@ -652,6 +653,7 @@ namespace hq::print
 							const int t = bd.next;
 							bd.pushing = false; bd.hitT = g_t;
 							Scene::Hide(idHole[t], false);
+							Audio::Play({ "click_0", .5f, .9f + .2f * static_cast<float>(t) / 4 }); Audio::Take("paper_", .25f, .15f);
 							if (++bd.next < 5) Label("Punched " + std::to_string(bd.next) + " of 5", 1);
 							else { Scene::Hide(idAwl, true); bd.phase = "sew"; bd.ndX = bd.holes[0][0] + 6; bd.ndY = TOP() + 10; bd.ndZ = bd.holes[0][1]; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn: click the glowing hole", 1); }
 							ShowMark();
@@ -754,16 +756,20 @@ namespace hq::print
 					bd.drag = false;
 					if (std::hypot(bd.bkX - bd.homeX, bd.bkZ - bd.homeZ) < 3.5) {
 						bd.bkX = bd.homeX; bd.bkY = bd.homeY; bd.bkZ = bd.homeZ; bd.phase = "fold";
+						Audio::Take("place_", .75f, .05f);
 						DrawCover(false);   // the outside shows clean leather
 						Label("Fold the leather over: drag the free side across the book", 1);
 					} else { bd.bkY = Y0 + 1.7 + .2; Label("Set it on the leather, spine to the fold line"); }
 				}
 				PlaceBlock();
 			} else if (ph == "fold") {
-				if (pressed && hx > HX + SP - 2) { bd.drag = true; bd.foldDragX = hx; }
+				if (pressed && hx > HX + SP - 2) { bd.drag = true; bd.foldDragX = hx; Audio::Take("leather_", .6f, .06f); }
 				if (bd.drag && down) {
 					bd.fold = std::clamp(bd.foldBase + (bd.foldDragX - hx) / 24, 0.0, 1.0);
-					if (bd.fold >= .97) { bd.fold = 1; bd.drag = false; bd.phase = "done"; bd.pT = g_t; Label("Folded over", 1); }
+					if (bd.fold >= .97) {
+						bd.fold = 1; bd.drag = false; bd.phase = "done"; bd.pT = g_t; Label("Folded over", 1);
+						Audio::Take("leather_", .5f, .06f); After(.25, [] { Audio::Play({ "bookclose_0", .75f, 1.f }); });
+					}
 				}
 				if (released) { bd.foldBase = bd.fold; bd.drag = false; }
 			}
