@@ -337,11 +337,11 @@ namespace hq::print
 			{
 				const double before = pullP;
 				if (pl.drag && pl.doneV < 0) pullP = std::min(1.0, pullP + (pl.want - pullP) * std::min(1.0, dt * 14));   // the bar stops at its end
+				else if (pullP > 0) pullP = std::max(0.0, pullP - dt * (pl.doneV < 0 ? .8 : 1.4));
 				// the platen meets the paper (a deep, slow book-slam until a proper thump is recorded), and the frame strains on
 				if (before < .62 && pullP >= .62) { Audio::Take("place_", .9f, .04f); Audio::Play({ "place_0", .6f, .55f }); }
 				if (before < .9 && pullP >= .9) Audio::Take("creak_", .7f, .05f);
 			}
-			else if (pullP > 0) pullP = std::max(0.0, pullP - dt * (pl.doneV < 0 ? .8 : 1.4));
 			if (released && pl.drag) { if (pullP > .08) PullRelease(); pl.drag = false; }
 			if (pl.doneV < 0 || pl.pull == 0) Meter((float)pullP, .66f, .80f, true);
 		}
