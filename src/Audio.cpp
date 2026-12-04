@@ -209,7 +209,7 @@ namespace Audio
 		{
 			for (const char* p : { "creak_", "press_", "carriage_", "latch_", "paper_", "loop_roller" })
 				if (a_name.starts_with(p)) return 1;
-			for (const char* p : { "coins_", "flip_", "bookopen_" })
+			for (const char* p : { "coins_", "gold_", "flip_", "bookopen_" })
 				if (a_name.starts_with(p)) return 3;
 			return 2;   // the binding bench: awl, needle, snips, paste, leather, the block, the finished book
 		}
@@ -416,29 +416,20 @@ namespace Audio
 		}
 	}
 
+	void LoadGold()
+	{
+		// Skyrim's own coins (Sound\fx\itm\gold in the game's sound archive), read from the game, not shipped with the mod
+		for (int i = 0; i < 2; ++i) {
+			LoadGame("gold_up_" + std::to_string(i), std::format("Sound\\fx\\itm\\gold\\up\\itm_gold_up_0{}.wav", i + 1).c_str());
+			LoadGame("gold_down_" + std::to_string(i), std::format("Sound\\fx\\itm\\gold\\down\\itm_gold_down_0{}.wav", i + 1).c_str());
+		}
+	}
+
 	void Gold(bool a_up, float a_volume)
 	{
-		float v;
-		{
-			std::lock_guard lk(g_mtx);
-			ReadVolumes();
-			v = g_muted ? 0.f : std::clamp(a_volume * g_vol[0] * g_vol[3] / .64f, 0.f, 1.f);   // the Shop slider; 80/80% is the game's own level
-		}
-		if (v <= .001f) return;
-		// the game's own coins: Gold001's pick-up (gold coming in) and put-down (gold going out) sounds, played on the
-		// main thread through the game's audio at the player
-		SKSE::GetTaskInterface()->AddTask([a_up, v] {
-			auto* gold = RE::TESForm::LookupByID<RE::TESObjectMISC>(0xF);
-			auto* snd = gold ? (a_up ? gold->pickupSound : gold->putdownSound) : nullptr;
-			auto* am = RE::BSAudioManager::GetSingleton();
-			if (!snd || !am) { Take("coins_", .6f, .05f); return; }
-			RE::BSSoundHandle h;
-			am->GetSoundHandle(h, snd, 0x10);
-			if (!h.IsValid()) { Take("coins_", .6f, .05f); return; }
-			if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc && pc->Get3D()) h.SetObjectToFollow(pc->Get3D());
-			h.SetVolume(v);
-			h.Play();
-		});
+		const char* name = a_up ? "gold_up_" : "gold_down_";
+		if (Count(name) > 0) Take(name, .65f * a_volume, .04f);
+		else Take("coins_", .6f * a_volume, .05f);   // (the game's files not there)
 	}
 
 	void SetMuted(bool a_muted) { g_muted = a_muted; }

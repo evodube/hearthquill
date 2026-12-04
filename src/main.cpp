@@ -55,6 +55,7 @@ namespace
 			hq::overlay::Install();   // the menu (ImGui over the game; the menu key opens and closes it)
 			Scene::Register();        // the print run's scene (its menu pauses the game)
 			Render3D::Prewarm();      // its shaders, compiled in the background
+			Audio::LoadGold();        // Skyrim's own coin sounds, from its archive
 			std::thread([] { Audio::Ready(); }).detach();   // the sound bank loaded now, so the first sound is on time
 			RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink(Activate::Get());
 			break;

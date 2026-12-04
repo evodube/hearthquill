@@ -27,7 +27,8 @@ namespace Audio
 	// paste, leather), 3 Menu (coins, pages); 0..1, 80% to start; saved to Hearthquill.ini [Sound] when a_save
 	float  GetVolume(int a_group);
 	void   SetVolume(int a_group, float a_volume, bool a_save);
-	void   Gold(bool a_up, float a_volume = 1.0f);   // the game's coin sound (Gold001's pick-up / put-down), at the Shop slider
+	void   LoadGold();   // the game's coin sounds read from its archive into the bank (at data loaded, on the main thread)
+	void   Gold(bool a_up, float a_volume = 1.0f);   // Skyrim's gold up (selling) / gold down (buying), at the Shop slider
 	void   SetMuted(bool a_muted);
 	void   SetPaused(bool a_paused);  // everything playing held where it is (the lab paused), and let go on
 	bool   Muted();
