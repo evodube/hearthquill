@@ -189,7 +189,35 @@ namespace Audio
 			return true;
 		}
 
-		float Level(const std::string&) { return .6f; }   // (Hearthquill has no sound sliders: one level for all)
+		// the Sound tab's sliders (0..1, 80% to start), kept in Hearthquill.ini [Sound]; at 80% a sound plays as loud as
+		// it was made to (.6 of the bank's level), and turned up to 100% about half again as loud
+		constexpr const char* kIni = "Data\\SKSE\\Plugins\\Hearthquill.ini";
+		const char*           kGroups[] = { "Master", "Press", "Binding", "Menu" };
+		std::atomic<float>    g_vol[4] = { .8f, .8f, .8f, .8f };
+		bool                  g_volRead = false;
+		void ReadVolumes()
+		{
+			if (g_volRead) return;
+			g_volRead = true;
+			for (int i = 0; i < 4; ++i) {
+				char buf[32]{};
+				GetPrivateProfileStringA("Sound", (std::string("f") + kGroups[i]).c_str(), "0.8", buf, sizeof buf, kIni);
+				g_vol[i] = std::clamp(static_cast<float>(std::atof(buf)), 0.f, 1.f);
+			}
+		}
+		int Group(const std::string& a_name)
+		{
+			for (const char* p : { "creak_", "press_", "carriage_", "latch_", "paper_", "loop_roller" })
+				if (a_name.starts_with(p)) return 1;
+			for (const char* p : { "coins_", "flip_", "bookopen_" })
+				if (a_name.starts_with(p)) return 3;
+			return 2;   // the binding bench: awl, needle, snips, paste, leather, the block, the finished book
+		}
+		float Level(const std::string& a_name)
+		{
+			ReadVolumes();
+			return .9375f * g_vol[0] * g_vol[Group(a_name)];   // both at 80%: .6
+		}
 	}
 
 	bool Ready()
@@ -363,6 +391,28 @@ namespace Audio
 			if (l.voice) {
 				a_paused ? l.voice->Stop() : l.voice->Start();
 			}
+		}
+	}
+
+	float GetVolume(int a_group)
+	{
+		std::lock_guard lk(g_mtx);
+		ReadVolumes();
+		return g_vol[std::clamp(a_group, 0, 3)];
+	}
+
+	void SetVolume(int a_group, float a_volume, bool a_save)
+	{
+		std::lock_guard lk(g_mtx);
+		ReadVolumes();
+		const int g = std::clamp(a_group, 0, 3);
+		g_vol[g] = std::clamp(a_volume, 0.f, 1.f);
+		for (auto& [name, l] : g_loops)   // a loop that's playing follows at once
+			if (l.voice) l.voice->SetVolume(g_muted ? 0.0f : l.vol * kMaster * Level(name));
+		if (a_save) {
+			char buf[32];
+			std::snprintf(buf, sizeof buf, "%.2f", g_vol[g].load());
+			WritePrivateProfileStringA("Sound", (std::string("f") + kGroups[g]).c_str(), buf, kIni);
 		}
 	}
 

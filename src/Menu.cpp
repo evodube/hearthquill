@@ -34,7 +34,7 @@ namespace hq::menu
 		struct Dye { const char* name; float r, g, b; };
 		constexpr std::array<Dye, 6> DYES{ { { "Original", -1, 0, 0 }, { "Oxblood", .30f, .075f, .065f }, { "Forest", .13f, .20f, .12f },
 			{ "Midnight", .10f, .13f, .22f }, { "Ebony", .085f, .078f, .072f }, { "Saddle", .40f, .27f, .16f } } };
-		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "prev", "Preview" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" } };
+		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "prev", "Preview" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" }, { "sound", "Sound" } };
 
 		const ImVec4 GOLD{ .847f, .706f, .416f, 1 }, DIM{ .659f, .604f, .51f, 1 }, FINE{ .906f, .78f, .486f, 1 }, SMUDGED{ .788f, .565f, .478f, 1 };
 
@@ -356,6 +356,36 @@ namespace hq::menu
 			                  : "Sold " + std::to_string(n) + " for " + Num(got) + "g (+" + std::to_string(xp) + " reputation)");
 		}
 
+		void TabSound()
+		{
+			ImGui::BeginChild("sound", { 0, 0 }, false);
+			Heading("Sound");
+			ImGui::TextColored(DIM, "How loud Hearthquill's own sounds are. The game's volume settings don't touch these.");
+			ImGui::Spacing();
+			static const char* kName[] = { "Master", "Printing press", "Binding bench", "Shop and reader" };
+			static const char* kWhat[] = { "Everything below",
+				"The press's creaks and thud, the carriage, the paper, the ink roller",
+				"The awl, needle and thread, the shears, the paste brush, the leather",
+				"Coins when buying and selling, opening a book, turning its pages" };
+			static const char* kTest[] = { "press_", "press_", "snip_", "coins_" };
+			for (int g = 0; g < 4; ++g) {
+				ImGui::PushID(g);
+				ImGui::PushFont(overlay::GetFonts().head); ImGui::Text("%s", kName[g]); ImGui::PopFont();
+				ImGui::TextColored(DIM, "%s", kWhat[g]);
+				int v = static_cast<int>(std::lround(Audio::GetVolume(g) * 100));
+				ImGui::SetNextItemWidth(420);
+				if (ImGui::SliderInt("##v", &v, 0, 100, "%d%%")) Audio::SetVolume(g, v / 100.f, false);
+				if (ImGui::IsItemDeactivatedAfterEdit()) { Audio::SetVolume(g, v / 100.f, true); Audio::Take(kTest[g], .8f, .04f); }
+				ImGui::SameLine();
+				if (Btn("Test")) Audio::Take(kTest[g], .8f, .04f);
+				ImGui::SameLine();
+				if (v != 80 && Btn("Reset")) { Audio::SetVolume(g, .8f, true); }
+				ImGui::Spacing(); ImGui::Spacing();
+				ImGui::PopID();
+			}
+			ImGui::EndChild();
+		}
+
 		void TabLib()
 		{
 			ImGui::BeginChild("lib", { 0, 0 }, false);
@@ -640,6 +670,7 @@ namespace hq::menu
 		else if (g_tab == "prev") TabPreview();
 		else if (g_tab == "bind") TabBind();
 		else if (g_tab == "lib") TabLib();
+		else if (g_tab == "sound") TabSound();
 		else TabPrint();
 		if (!g_toast.empty() && ImGui::GetTime() - g_toastAt < 3.5) {
 			const ImVec2 p{ io.DisplaySize.x / 2, io.DisplaySize.y * .5f + size.y / 2 - 60 };
