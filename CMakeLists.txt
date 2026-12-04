@@ -24,7 +24,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
             src/Sync.cpp src/Game.cpp src/PressRig.cpp src/Overlay.cpp src/Menu.cpp src/Book.cpp src/Editor.cpp src/Reader.cpp src/Print.cpp
             src/lab/Scene.cpp src/lab/Render3D.cpp)
 
-target_include_directories(${PROJECT_NAME} PRIVATE src src/lab)
+target_include_directories(${PROJECT_NAME} PRIVATE src)   # (not src/lab: a name there would shadow a system header on Windows)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(${PROJECT_NAME} PRIVATE minhook::minhook nlohmann_json::nlohmann_json imgui::imgui d3d11 dxgi d3dcompiler windowscodecs ole32)

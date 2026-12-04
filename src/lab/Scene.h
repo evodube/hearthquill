@@ -2,7 +2,7 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #pragma once
 
-#include "Math.h"
+#include "HbMath.h"
 #include "Render3D.h"
 
 // The lab's 3D: a little scene of its own (not in the world), drawn by Render3D over the paused, blurred game.

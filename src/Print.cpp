@@ -1,12 +1,12 @@
 #include "Print.h"
 
 #include "BookPool.h"
-#include "Grind.h"
+#include "lab/Grind.h"
 #include "Menu.h"
 #include "Overlay.h"
 #include "lab/Overlay.h"
 #include "Rules.h"
-#include "Scene.h"
+#include "lab/Scene.h"
 #include "State.h"
 #include "Sync.h"
 
