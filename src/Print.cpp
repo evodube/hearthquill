@@ -535,16 +535,19 @@ namespace hq::print
 			g_hideDirty = true;
 		}
 		double CutCoverage() { double s = 0; for (char c : bd.cut) s += c; return s / bd.per.size(); }
+		void PlaceRig();
 		void FinishCut()
 		{
 			bd.cutScore = std::clamp((int)std::round(100 - std::max(0.0, bd.devSum / std::max(1.0, bd.devN) - .5) * 22), 0, 100);
 			Scene::Hide(idShears, true);
 			Label(bd.cutScore >= 80 ? "A clean cut" : bd.cutScore >= 50 ? "A little wavy" : "Ragged edges", bd.cutScore >= 50 ? 1 : 2);
+			// the cut piece stays lying where it was cut, the rest of the hide round it (the hole showed bare wood until the
+			// cover came in)
 			g_hideCleared = true; DrawHide();
-			DrawCover(false);
+			DrawCover(false); PlaceRig();
+			for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, false);
 			After(.9, [] {
 				Scene::Hide(idHide, true); bd.phase = "glue"; View("cover");
-				for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, false);
 				DrawCover(true);
 				Scene::Hide(idBrush, false); bd.brX = HX + OX + 4; bd.brZ = HZ;
 				Label("Brush paste over the leather");
