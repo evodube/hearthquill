@@ -304,6 +304,36 @@ def build_lab():
                 P, U, N, T = cylinder(r, z0, z1)
                 sh.append((f'Platen:hose{i}', P, U, N, np.tile([.55, .55, .55, 1], (len(P), 1)), T, 'iron', False))
         for p in mats:
+            if part == 'Frame':
+                # the press model's own hose (a wooden block round the screw, its cord hooks and the screw's toe) is part of
+                # the still frame: it stood where the platen's moving hose now is and showed through it. Dropped.
+                P0 = np.array(p['p']).reshape(-1, 3); I0 = np.array(p['i']).reshape(-1, 3)
+                drop = set()
+                for comp in components(P0, I0):
+                    q = P0[comp].mean(0)
+                    if abs(q[0]) < 12 and abs(q[1]) < 12 and 76 < q[2] < 100: drop.update(comp)
+                if drop:
+                    keep = [k for k in range(len(P0)) if k not in drop]; idx = {v: i for i, v in enumerate(keep)}
+                    tris = [t for t in I0 if t[0] in idx]
+                    mat = p['mat']
+                    sh.append((f'{part}:{mat}', P0[keep], np.array(p['uv']).reshape(-1, 2)[keep], np.array(p['n']).reshape(-1, 3)[keep],
+                               bake_colour(p, mat)[keep], [idx[v] for t in tris for v in t], mat, False))
+                    continue
+            if part == 'Carriage' and p['mat'] == 'wood':
+                # the coffin's wooden rims round the stone bed sat face to face with the stone (they flickered through it):
+                # they're stone now, the bed and its track one slab texture. The rest of the carriage stays wood.
+                P0 = np.array(p['p']).reshape(-1, 3); I0 = np.array(p['i']).reshape(-1, 3)
+                rim = set()
+                for comp in components(P0, I0):
+                    q = P0[comp]
+                    if q[:, 0].min() >= -29.8 and q[:, 0].max() <= 29.8 and q[:, 1].min() >= -36.2 and q[:, 1].max() <= 36.2 and len(comp) != 59: rim.update(comp)
+                for name, sel, m2 in (('wood', [k for k in range(len(P0)) if k not in rim], 'wood'), ('rim', sorted(rim), 'stone')):
+                    if not sel: continue
+                    idx = {v: i for i, v in enumerate(sel)}; tris = [t for t in I0 if t[0] in idx]
+                    PP = P0[sel] + ([0, 0, .08] if m2 == 'stone' else 0)
+                    sh.append((f'{part}:{name}', PP, np.array(p['uv']).reshape(-1, 2)[sel], np.array(p['n']).reshape(-1, 3)[sel],
+                               bake_colour(p, m2)[sel], [idx[v] for t in tris for v in t], m2, False))
+                continue
             if part == 'Lever':
                 mat = p['mat']
                 P2, U2, N2, C2, T2 = smooth_lever(np.array(p['p']).reshape(-1, 3), np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), p['i'], bake_colour(p, mat))
@@ -311,6 +341,8 @@ def build_lab():
                 continue
             mat = 'wood' if p['mat'] == 'paper' else p['mat']
             P = np.array(p['p']).reshape(-1, 3)
+            if part == 'Screw':   # its top stood 4.8 above the head beam (top at 128.03): cut flush just under it
+                P = P.copy(); P[:, 2] = np.minimum(P[:, 2], 128.03 - 114.957 - .3)
             if p['mat'] == 'stone': P = P + [0, 0, .08]   # the bed's stone sat flush with the carriage's wood top: lifted clear
             sh.append((f'{part}:{mat}', P, np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), bake_colour(p, mat), p['i'], mat, False))
         lab_nif('Press' + part, sh)

@@ -23,5 +23,6 @@ namespace hq::game
 	void  TakeItem(RE::FormID id, int n) { if (auto* o = Esm(id); o && n > 0) P()->RemoveItem(o, n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr); }
 	void  GiveItem(RE::FormID id, int n) { Give(Esm(id), n); }
 	void  Give(RE::TESBoundObject* o, int n) { if (o && n > 0) P()->AddObjectToContainer(o, nullptr, n, nullptr); }
+	void  TakeAll(RE::TESBoundObject* o) { if (const int n = o ? CountOf(o) : 0; n > 0) P()->RemoveItem(o, n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr); }
 	float DaysPassed() { auto* c = RE::Calendar::GetSingleton(); return c ? c->GetDaysPassed() : 0.f; }
 }

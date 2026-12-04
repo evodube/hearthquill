@@ -25,6 +25,9 @@ namespace hq
 		const auto j = nlohmann::json::parse(page, nullptr, false);
 		if (j.is_discarded()) return;
 		xp = j.value("xp", 0);
+		retired.clear();
+		if (auto it = j.find("retired"); it != j.end() && it->is_array())
+			for (auto& v : *it) if (v.is_number_integer()) retired.push_back(static_cast<std::int16_t>(v.get<int>()));
 		if (auto it = j.find("lib"); it != j.end() && it->is_array())
 			for (auto& b : *it)
 				lib.push_back({ b.value("title", "Untitled"), b.value("author", ""), b.value("text", ""),
@@ -35,6 +38,8 @@ namespace hq
 	{
 		std::vector<bool> used(rules::kPoolSize, false);
 		for (auto s : slots)
+			if (s >= 0 && s < rules::kPoolSize) used[s] = true;
+		for (auto s : retired)
 			if (s >= 0 && s < rules::kPoolSize) used[s] = true;
 		for (int i = 0; i < rules::kPoolSize; ++i)
 			if (!used[i]) return i;

@@ -34,6 +34,7 @@ namespace hq
 
 		void Clear();
 		void Parse();                             // lib, xp from page
+		std::vector<std::int16_t> retired;       // slots of deleted books: never given out again (copies may still be in the world)
 		int  FreeSlot() const;
 	};
 

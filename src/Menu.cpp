@@ -394,6 +394,7 @@ namespace hq::menu
 				Toast("Deleted the draft \"" + (d.value("title", "").empty() ? std::string("Untitled") : d.value("title", "")) + "\"");
 			}
 			Heading("Bound books");
+			int delBook = -1;
 			for (std::size_t k = 0; k < S["lib"].size(); ++k) {
 				const auto& b = S["lib"][k];
 				ImGui::PushID(1000 + static_cast<int>(k));
@@ -405,11 +406,35 @@ namespace hq::menu
 				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; }
 				ImGui::SameLine();
 				if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
+				ImGui::SameLine();
+				{
+					static int s_arm = -1; static double s_armAt = 0;
+					const bool armed = s_arm == static_cast<int>(k) && ImGui::GetTime() - s_armAt < 3;
+					if (Btn(armed ? "Delete? Yes" : "Delete")) { if (!armed) { s_arm = static_cast<int>(k); s_armAt = ImGui::GetTime(); } else { delBook = static_cast<int>(k); s_arm = -1; } }
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delete this book: its copies in your pack and its printed stock go too");
+				}
 				ImGui::EndChild();
 				ImGui::PopID();
 				if ((k + 1) % 5) ImGui::SameLine();
 			}
 			ImGui::NewLine();
+			if (delBook >= 0) {   // the book, its stock, its copies in the player's pack (Sync), its slot retired
+				const std::string t = S["lib"][delBook].value("title", "");
+				S["lib"].erase(static_cast<std::size_t>(delBook));
+				json stock = json::array();
+				for (auto& s2 : S["stock"]) {
+					const int b = s2.value("book", 0);
+					if (b == delBook) continue;
+					auto c = s2; if (b > delBook) c["book"] = b - 1; stock.push_back(c);
+				}
+				S["stock"] = stock;
+				if (!S["libDeleted"].is_array()) S["libDeleted"] = json::array();
+				S["libDeleted"].push_back(delBook);
+				if (P_book == delBook) P_book = 0; else if (P_book > delBook) --P_book;
+				Save();
+				S.erase("libDeleted");
+				Toast("Deleted \"" + t + "\"");
+			}
 			if (S.value("press", false)) {
 				Heading("Printed copies");
 				ImGui::TextColored(DIM, "Merchants pay about half a book's value (vanilla barter at around Speech 50). Each title sells at full price for the first few copies a week, then less, so writing new books pays better than flooding one.");

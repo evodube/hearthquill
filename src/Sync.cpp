@@ -95,6 +95,20 @@ namespace hq::sync
 		// the press, bought for 1,000g
 		// the press, bought for 1,000g: owned, and used from the menu (nothing is set down in the world)
 		if (j.value("press", false) && !st.pressOwned) st.pressOwned = true;
+		// books deleted in the library: their slot retired (never reused, since copies sold or dropped keep its name),
+		// and the copies the player carries taken away
+		if (!j.contains("retired") || !j["retired"].is_array()) j["retired"] = st.retired;   // (the menu doesn't carry them)
+		if (auto del = j.find("libDeleted"); del != j.end() && del->is_array()) {
+			auto& ret = j["retired"]; if (!ret.is_array()) ret = json::array();
+			for (auto& v : *del) {
+				const int k = v.is_number_integer() ? v.get<int>() : -1;
+				if (k < 0 || k >= static_cast<int>(st.slots.size())) continue;
+				const int slot = st.slots[k];
+				if (slot >= 0) { game::TakeAll(pool::Form(slot)); ret.push_back(slot); logger::info("deleted the book in slot {}", slot + 1); }
+				st.slots.erase(st.slots.begin() + k);
+			}
+			j.erase("libDeleted");
+		}
 		const int levelBefore = LevelOf(st.xp);
 		st.page = j.dump();
 		st.Parse();

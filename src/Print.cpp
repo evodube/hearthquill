@@ -20,6 +20,8 @@ namespace hq::print
 	using Q = hb::Quat;
 	namespace
 	{
+		std::vector<float> g_pasteH;                  // the paste brushed on, a height per cover pixel (see PasteStamp)
+		double g_lastPX = 1e9, g_lastPZ = 1e9;        // the brush's last point (a stroke is stamped between)
 		// ---------------------------------------------------------------- the preview's numbers
 		constexpr double BEDX = 86.9, BEDTOP = 57.8, TX = -87, TZ = 14, Y0 = 54.2, RR = 2.3, RL = 22, PI = 3.14159265358979;
 		constexpr double OX = 21.75, OZ = 13.5, SP = 2;
@@ -372,7 +374,7 @@ namespace hq::print
 			for (double x = -OX; x <= OX; x += .5) { bd.per.push_back({ x, -OZ }); bd.per.push_back({ x, OZ }); }
 			for (double z = -OZ + .5; z < OZ; z += .5) { bd.per.push_back({ -OX, z }); bd.per.push_back({ OX, z }); }
 			bd.cut.assign(bd.per.size(), 0);
-			bd.glue.assign(24 * 12, 0);
+			bd.glue.assign(24 * 12, 0); g_pasteH.clear(); g_lastPX = 1e9;
 		}
 		// ---- the hide and the cover, painted live as the preview's drawHide() and paste() do: the plain leather
 		// (Bind\hide.raw, made by art/hide_base.py), the chalk line where it isn't cut yet, the cuts, the paste
@@ -474,12 +476,28 @@ namespace hq::print
 				for (Scene::Id id : { idBack, idSpine, idFront }) Scene::LookOf(id).skin = g_cleanTex;
 				return;
 			}
-			std::vector<char> hit((std::size_t)CVW * CVH, 0);
-			const double cw = 2 * OX / 24 * 10;
-			for (int r = 0; r < 12; ++r) for (int c = 0; c < 24; ++c) {
-				if (!bd.glue[r * 24 + c]) continue;
-				const double cx = (c + .5) * 2 * OX / 24 * 10, cy = (r + .5) * 2 * OZ / 12 * 10;
-				Stroke(px, hit, CVW, CVH, cx, cy, cx, cy, cw * 2.1, 236, 226, 196, .22f);
+			// the paste: the leather darkened where it's wet, a milky film over it, lit as a raised, glossy layer (its
+			// edges catch the light on one side and shade on the other, a sharp highlight where it bulges)
+			if (g_pasteH.size() == (std::size_t)CVW * CVH) {
+				const float Lx = -.45f, Ly = -.55f, Lz = .7f, Hl = std::sqrt(Lx * Lx + Ly * Ly + (Lz + 1) * (Lz + 1));
+				const float hx = Lx / Hl, hy = Ly / Hl, hz = (Lz + 1) / Hl;
+				for (int y = 1; y < CVH - 1; ++y) for (int x = 1; x < CVW - 1; ++x) {
+					const float h = g_pasteH[(std::size_t)y * CVW + x];
+					if (h <= .01f) continue;
+					const float gx = g_pasteH[(std::size_t)y * CVW + x + 1] - g_pasteH[(std::size_t)y * CVW + x - 1];
+					const float gy = g_pasteH[(std::size_t)(y + 1) * CVW + x] - g_pasteH[(std::size_t)(y - 1) * CVW + x];
+					float nx = -gx * 3.5f, ny = -gy * 3.5f, nz = 1.f; const float nl = std::sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
+					const float dif = nx * Lx + ny * Ly + nz * Lz, spec = std::pow(std::max(0.f, nx * hx + ny * hy + nz * hz), 60.f);
+					const float wet = std::min(1.f, h * 4), film = .38f * std::min(1.f, h * 2.5f);
+					auto* d = &px[((std::size_t)y * CVW + x) * 4];
+					for (int k = 0; k < 3; ++k) {
+						float c = d[k] * (1 - .28f * wet);                                  // soaked in
+						c = c * (1 - film) + (k == 0 ? 232.f : k == 1 ? 222.f : 196.f) * film;   // the milky paste
+						c *= .82f + .32f * (dif - .55f) * 2.f * wet + .18f;                  // its body, lit
+						c += 255.f * spec * .85f * wet;                                     // wet shine
+						d[k] = (std::uint8_t)std::clamp(c, 0.f, 255.f);
+					}
+				}
 			}
 			if (auto* srv = Render3D::MakeTexture(CVW, CVH, px)) { Swap(g_coverTex, srv); for (Scene::Id id : { idBack, idSpine, idFront }) Scene::LookOf(id).skin = srv; }
 		}
@@ -553,13 +571,37 @@ namespace hq::print
 				Label("Brush paste over the leather");
 			});
 		}
+		// the paste goes on where the brush goes, as wide as its bristles (radius 1): stamped along the stroke into a height
+		// map on the cover's texture (DrawCover shades it as a wet, raised film). The 24 x 12 cells score the coverage.
+		void PasteStamp(double lx, double lz)
+		{
+			if (g_pasteH.size() != (std::size_t)CVW * CVH) g_pasteH.assign((std::size_t)CVW * CVH, 0.f);
+			const double cx = (lx + OX) * 10, cy = (lz + OZ) * 10, R = 12.5;   // pixels: 10 to a unit
+			for (int y = (int)(cy - R); y <= (int)(cy + R); ++y) for (int x = (int)(cx - R); x <= (int)(cx + R); ++x) {
+				if (x < 0 || y < 0 || x >= CVW || y >= CVH) continue;
+				const double d = std::hypot(x + .5 - cx, y + .5 - cy) / R;
+				if (d >= 1) continue;
+				const float wob = .85f + .15f * (float)std::sin(x * .9 + y * 1.3) * (float)std::cos(x * .37 - y * .53);
+				float& h = g_pasteH[(std::size_t)y * CVW + x];
+				h = std::max(h, (float)std::pow(1 - d * d, .6) * wob);
+			}
+		}
 		double Paste(double x, double z)
 		{
-			const double lx = x - HX, lz = z - HZ; int n = 0;
+			const double lx = x - HX, lz = z - HZ;
+			const double fx = g_lastPX < 1e8 ? g_lastPX : lx, fz = g_lastPX < 1e8 ? g_lastPZ : lz;
+			const double L = std::hypot(lx - fx, lz - fz);
+			const int steps = std::max(1, (int)std::ceil(L / .3));
+			for (int k = 1; k <= steps; ++k) PasteStamp(fx + (lx - fx) * k / steps, fz + (lz - fz) * k / steps);
+			g_lastPX = lx; g_lastPZ = lz; g_coverDirty = true;
+			int n = 0;
 			for (int r = 0; r < 12; ++r) for (int c = 0; c < 24; ++c) {
 				const double cx = -OX + (c + .5) * 2 * OX / 24, cz = -OZ + (r + .5) * 2 * OZ / 12;
 				char& g = bd.glue[r * 24 + c];
-				if (!g && std::hypot(cx - lx, cz - lz) < 3.4) { g = 1; g_coverDirty = true; }
+				if (!g) {   // brushed where the paste covers the cell's middle
+					const int px = std::clamp((int)((cx + OX) * 10), 0, CVW - 1), py = std::clamp((int)((cz + OZ) * 10), 0, CVH - 1);
+					if (!g_pasteH.empty() && g_pasteH[(std::size_t)py * CVW + px] > .2f) g = 1;
+				}
 				n += g;
 			}
 			return n / (24.0 * 12);
@@ -674,8 +716,8 @@ namespace hq::print
 				const V at = L(bd.shX - dx * 2.2, Y0 + lift, bd.shZ - dz * 2.2);
 				Scene::Place(idShears, at, RotZL(-bd.shA) * RotYL(.18) * RotX(1.35), .32f);
 			} else if (ph == "glue") {
-				if (pressed) bd.drag = true;
-				if (released) bd.drag = false;
+				if (pressed) { bd.drag = true; g_lastPX = 1e9; }
+				if (released) { bd.drag = false; g_lastPX = 1e9; }
 				bd.brX = hx; bd.brZ = hz;
 				Scene::Place(idBrush, L(hx, bd.drag ? Y0 + .25 : Y0 + 4, hz), {});
 				if (bd.drag && down) {
