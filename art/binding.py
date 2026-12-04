@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from nifwrite import Nif, tangents
-from build import dds, MATS, TP, MESH, noisy
+from build import dds, MATS, TP, MESH, noisy, texpath
 
 D = json.load(open(os.path.join(HERE, 'binding.json')))
 HID = 0x0008000F          # NiAVObject flags with AppCulled: hidden until the plugin shows it
@@ -51,7 +51,7 @@ class Out:
 
     def sh(s, mat):
         if mat not in s.cache:
-            d, n, g, sp = MATS[mat]; s.cache[mat] = s.nif.shader([TP + d + '.dds', TP + n + '.dds'], gloss=g, spec=sp)
+            d, n, g, sp = MATS[mat]; s.cache[mat] = s.nif.shader([texpath(d), texpath(n)], gloss=g, spec=sp)
         return s.cache[mat]
 
     def shape(s, kids, name, parts, mat, flip_v=True, uvmap=None, flags=0x0008000E, alpha=-1):

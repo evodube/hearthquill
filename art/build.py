@@ -70,7 +70,7 @@ def make_textures():
 MATS = {
     'wood':    ('presswood', 'presswood_n', 20, .06),
     'iron':    ('pressiron', 'hq_flat_n', 40, .3),
-    'stone':   ('pressstone', 'hq_flat_n', 20, .1),
+    'stone':   ('textures\\clutter\\blacksmith\\BlacksmithWorkbenchTop01', 'textures\\clutter\\blacksmith\\BlacksmithWorkbenchTop01_n', 20, .1),   # the game's own slab
     'cloth':   ('presscloth', 'hq_flat_n', 8, .02),
     'steel':   ('hqsteel', 'hq_flat_n', 90, .7),
     'bristle': ('hqbristle', 'hq_flat_n', 8, .02),
@@ -80,9 +80,13 @@ MATS = {
     'printed': ('hqsheet_printed', 'hq_flat_n', 8, .01),
 }
 
+def texpath(t):
+    """Ours under textures\\Hearthquill, or the game's own when given with its folder (textures\\...)."""
+    return (t if t.lower().startswith('textures\\') else TP + t) + '.dds'
+
 def shader(nif, mat, cache):
     if mat not in cache:
-        d, n, g, s = MATS[mat]; cache[mat] = nif.shader([TP + d + '.dds', TP + n + '.dds'], gloss=g, spec=s)
+        d, n, g, s = MATS[mat]; cache[mat] = nif.shader([texpath(d), texpath(n)], gloss=g, spec=s)
     return cache[mat]
 
 # ---------------------------------------------------------------- AO -> vertex colour
@@ -209,13 +213,106 @@ def lab_nif(name, shapes):
     nif.node(root, name, kids, extra=[bsx])
     open(os.path.join(LAB, name + '.nif'), 'wb').write(nif.bytes())
 
+def components(P, I):
+    """Vertex index lists of the mesh's connected pieces (vertices at the same place count as one)."""
+    key = {}; rep = np.array([key.setdefault(tuple(np.round(v, 3)), k) for k, v in enumerate(P)])
+    par = list(range(len(P)))
+    def f(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    for t in np.array(I).reshape(-1, 3):
+        a = f(rep[t[0]])
+        for x in t[1:]: par[f(rep[x])] = a
+    comps = {}
+    for k in range(len(P)): comps.setdefault(f(rep[k]), []).append(k)
+    return list(comps.values())
+
+def lathe(Q, sides=40, rings=48):
+    """A round piece (the lever's grip and bar) made again smooth: its axis and profile measured from the low-poly one,
+    turned with many sides, the ends capped. Returns pos, uv, nrm, tris."""
+    ctr = Q.mean(0); _, _, V = np.linalg.svd(Q - ctr); ax = V[0]
+    t = (Q - ctr) @ ax; rad = np.linalg.norm((Q - ctr) - np.outer(t, ax), axis=1)
+    t0, t1 = t.min(), t.max()
+    ts = np.linspace(t0, t1, rings)
+    prof = np.array([rad[np.abs(t - x) <= (t1 - t0) / rings * 1.5].max() if np.any(np.abs(t - x) <= (t1 - t0) / rings * 1.5) else rad.max() for x in ts])
+    prof = np.convolve(np.pad(prof, 2, mode='edge'), np.ones(5) / 5, mode='valid')
+    a1 = np.cross(ax, [0, 0, 1.0]); a1 = a1 / np.linalg.norm(a1) if np.linalg.norm(a1) > 1e-3 else np.array([1.0, 0, 0]); a2 = np.cross(ax, a1)
+    P, U, N, T = [], [], [], []
+    dr = np.gradient(prof, ts)
+    for i, (x, r) in enumerate(zip(ts, prof)):
+        for j in range(sides + 1):
+            th = j / sides * 2 * np.pi; rv = np.cos(th) * a1 + np.sin(th) * a2
+            P.append(ctr + ax * x + rv * r); U.append((j / sides * 2, (x - t0) / 24.0))
+            n = rv - ax * dr[i]; N.append(n / np.linalg.norm(n))
+    W = sides + 1
+    for i in range(rings - 1):
+        for j in range(sides):
+            a, b = i * W + j, i * W + j + 1; c, d = a + W, b + W
+            T += [a, c, b, b, c, d]
+    for end, x, r, sgn in ((0, ts[0], prof[0], -1), (1, ts[-1], prof[-1], 1)):
+        k0 = len(P); P.append(ctr + ax * x); U.append((.5, .5)); N.append(ax * sgn)
+        for j in range(sides + 1):
+            th = j / sides * 2 * np.pi; rv = np.cos(th) * a1 + np.sin(th) * a2
+            P.append(ctr + ax * x + rv * r); U.append((.5 + .5 * np.cos(th), .5 + .5 * np.sin(th))); N.append(ax * sgn)
+        for j in range(sides):
+            T += [k0, k0 + 1 + j, k0 + 2 + j] if sgn > 0 else [k0, k0 + 2 + j, k0 + 1 + j]
+    return np.array(P), np.array(U), np.array(N), T
+
+def smooth_lever(P, UV, Nn, I, col):
+    """The lever's long round pieces (grip, bar) turned smooth; its small pieces (the hub, the knob) kept."""
+    keepP, keepU, keepN, keepC, keepT = [], [], [], [], []
+    I = np.array(I).reshape(-1, 3)
+    for comp in components(P, I):
+        Q = P[comp]
+        ctr = Q.mean(0); _, S, _ = np.linalg.svd(Q - ctr)
+        long = S[0] > 4 * S[1] and len(comp) > 60
+        if long:
+            p2, u2, n2, t2 = lathe(Q)
+            k = sum(len(x) for x in keepP); keepP.append(p2); keepU.append(u2); keepN.append(n2)
+            keepC.append(np.tile(col[comp].mean(0), (len(p2), 1))); keepT.append(np.array(t2) + k)
+        else:
+            idx = {v: i for i, v in enumerate(comp)}; sel = [t for t in I if t[0] in idx]
+            k = sum(len(x) for x in keepP); keepP.append(P[comp]); keepU.append(UV[comp]); keepN.append(Nn[comp]); keepC.append(col[comp])
+            keepT.append(np.array([[idx[v] for v in t] for t in sel]).ravel() + k)
+    return np.concatenate(keepP), np.concatenate(keepU), np.concatenate(keepN), np.concatenate(keepC), list(map(int, np.concatenate(keepT)))
+
+def cylinder(r, z0, z1, sides=40, cx=0.0, cy=0.0):
+    """An upright closed cylinder (z up): pos, uv, nrm, tris."""
+    P, U, N, T = [], [], [], []
+    for z in (z0, z1):
+        for j in range(sides + 1):
+            th = j / sides * 2 * np.pi
+            P.append((cx + r * np.cos(th), cy + r * np.sin(th), z)); U.append((j / sides * 3, z / 16)); N.append((np.cos(th), np.sin(th), 0))
+    W = sides + 1
+    for j in range(sides): T += [j, j + 1, W + j, j + 1, W + j + 1, W + j]
+    for z, sg in ((z0, -1), (z1, 1)):
+        k0 = len(P); P.append((cx, cy, z)); U.append((.5, .5)); N.append((0, 0, sg))
+        for j in range(sides + 1):
+            th = j / sides * 2 * np.pi; P.append((cx + r * np.cos(th), cy + r * np.sin(th), z)); U.append((.5 + .5 * np.cos(th), .5 + .5 * np.sin(th))); N.append((0, 0, sg))
+        for j in range(sides): T += [k0, k0 + 1 + j, k0 + 2 + j] if sg > 0 else [k0, k0 + 2 + j, k0 + 1 + j]
+    return np.array(P, float), np.array(U, float), np.array(N, float), T
+
 def build_lab():
     pj = json.load(open(os.path.join(ASSETS, 'press.json')))
     for part, mats in pj['parts'].items():
         sh = []
+        if part == 'Platen':
+            # the hose: the screw's iron tube carried on down to the platen's cup (it stopped short, floating), and a
+            # collar round it that the cords' hooks hang from. Platen space: the cup's top at z 2.3, the screw's foot at
+            # 20.7 (Screw pivot 114.957 - 17.8 - Platen pivot 76.46).
+            for i, (r, z0, z1) in enumerate(((8.6, 1.8, 21.6), (11.4, 9.4, 12.2))):
+                P, U, N, T = cylinder(r, z0, z1)
+                sh.append((f'Platen:hose{i}', P, U, N, np.tile([.55, .55, .55, 1], (len(P), 1)), T, 'iron', False))
         for p in mats:
+            if part == 'Lever':
+                mat = p['mat']
+                P2, U2, N2, C2, T2 = smooth_lever(np.array(p['p']).reshape(-1, 3), np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), p['i'], bake_colour(p, mat))
+                sh.append((f'{part}:{mat}', P2, U2, N2, C2, T2, mat, False))
+                continue
             mat = 'wood' if p['mat'] == 'paper' else p['mat']
-            sh.append((f'{part}:{mat}', np.array(p['p']).reshape(-1, 3), np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), bake_colour(p, mat), p['i'], mat, False))
+            P = np.array(p['p']).reshape(-1, 3)
+            if p['mat'] == 'stone': P = P + [0, 0, .08]   # the bed's stone sat flush with the carriage's wood top: lifted clear
+            sh.append((f'{part}:{mat}', P, np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), bake_colour(p, mat), p['i'], mat, False))
         lab_nif('Press' + part, sh)
     pl = plane(44, 30, 0)
     lab_nif('Forme', [('forme', *pl[:5], 'forme', False)])
@@ -228,7 +325,7 @@ def add_shape(nif, kids, name, pos, uv, nrm, col, tris, sh, flags=0x0008000E, al
     T, B = tangents(pos, uv, nrm, tris)
     kids.append(nif.trishape(name, pos, uv, nrm, T, B, col, tris, sh, flags, alpha))
 
-MATS['floor'] = ('pressfloor', 'hq_flat_n', 10, .02)
+MATS['floor'] = ('textures\\architecture\\farmhouse\\woodwalkway01', 'textures\\architecture\\farmhouse\\woodwalkway01_n', 10, .02)   # the game's own planks
 
 def build_lab_tools():
     tools = json.load(open(os.path.join(HERE, 'tools.json')))

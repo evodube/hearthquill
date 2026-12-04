@@ -308,7 +308,7 @@ namespace hq::overlay
 			io.FontDefault = g_fonts.ui;
 			// the run's, at the screen's size
 			DXGI_SWAP_CHAIN_DESC d{};
-			if (g_sc && SUCCEEDED(g_sc->GetDesc(&d)) && d.BufferDesc.Height) g_ui = (std::max)(.6f, d.BufferDesc.Height / 1080.f);
+			if (g_sc && SUCCEEDED(g_sc->GetDesc(&d)) && d.BufferDesc.Height) g_ui = (std::max)(.6f, d.BufferDesc.Height / 1080.f) * .8f;   // the run's interface at 80%, as Hearthenchant's
 			auto run = [&](const wchar_t* f, float px) { ImFont* r = load(f, px * g_ui); return r ? r : g_fonts.ui; };
 			g_run.g13 = run(L"BarlowCondensed-Medium.ttf", 13); g_run.g15 = run(L"BarlowCondensed-Medium.ttf", 15);
 			g_run.g16 = run(L"BarlowCondensed-Medium.ttf", 16); g_run.g17 = run(L"BarlowCondensed-Medium.ttf", 17);

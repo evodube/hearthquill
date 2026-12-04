@@ -146,10 +146,13 @@ namespace hq::print
 			const V tym = car + (PIV_TYMPAN - PIV_CARRIAGE);
 			const V fri = tym + qT.Rotate(PIV_FRISKET - PIV_TYMPAN);
 			Scene::Place(idFrame, { 0, 0, 0 }, {});
+			// the bar turns the screw, and the screw, its hose and the platen hung from it go down together: the tube and the
+			// cords stay joined to the platen all the way (the platen alone used to drop, leaving them short of it)
 			const double ang = pullP * DEG(27);
-			Scene::Place(idScrew, PIV_SCREW, RotZL(ang));
-			Scene::Place(idLever, PIV_LEVER, RotZL(ang));
-			Scene::Place(idPlaten, PIV_PLATEN - V{ 0, 0, std::min(1.0, pullP / .66) * 6.9 + std::max(0.0, pullP - .66) * 1.2 }, {});
+			const V drop{ 0, 0, std::min(1.0, pullP / .66) * 6.9 + std::max(0.0, pullP - .66) * 1.2 };
+			Scene::Place(idScrew, PIV_SCREW - drop, RotZL(ang));
+			Scene::Place(idLever, PIV_LEVER - drop, RotZL(ang));
+			Scene::Place(idPlaten, PIV_PLATEN - drop, {});
 			Scene::Place(idCarriage, car, {});
 			Scene::Place(idTympan, tym, qT);
 			Scene::Place(idFrisket, fri, qF);
@@ -333,7 +336,7 @@ namespace hq::print
 			std::vector<std::pair<double, double>> per; std::vector<char> cut;   // the chalk line's points, cut or not
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
-			bool sewing = false, sewShown = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0;
+			bool sewing = false, sewShown = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
 			double shX = 0, shZ = 0, shA = 0, shWant = 0; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
@@ -636,7 +639,10 @@ namespace hq::print
 						ny += (TOP() + 8 + std::sin(g_t * 2.4) * .5 - ny) * std::min(1.0, dt * 6);
 					}
 					bd.ndX = nx; bd.ndY = ny; bd.ndZ = nz;
-					if (bd.phase == "sew") Scene::Place(idNeedle, L(nx, ny, nz), RotX(bd.sewing && k > .4 && k < .9 ? -.5 : 0));
+					// coming round the spine it leans the way it's going, eye trailing; the string is drawn from its real eye
+					const double lean = bd.sewing && k > .4 && k < .9 ? std::sin((k - .4) / .5 * PI) * .5 : 0;
+					bd.ndQ = RotYL(lean);
+					if (bd.phase == "sew") Scene::Place(idNeedle, L(nx, ny, nz), bd.ndQ);
 					if (pressed && !bd.sewing && bd.si < 5 && HitY(TOP(), hx, hz)) {
 						if (std::hypot(hx - bd.holes[bd.si][0], hz - bd.holes[bd.si][1]) > 3) { Label("Pass the needle through the glowing hole", 2); return; }
 						bd.sewing = true; bd.sewShown = false; bd.sewT = g_t; bd.sewHole = bd.si;
@@ -807,80 +813,33 @@ namespace hq::print
 
 	namespace
 	{
-		float Lin(float c) { return std::pow(std::clamp(c, 0.f, 1.f), 2.2f); }
-		// The game's own light at the press, now: the sun (or moon) and the sky's ambient outdoors, the cell's ambient and
-		// directional light indoors, and the brightest of the lights round it (a candle, a hearth, a torch) as the
-		// scene's lamp, set where it really is beside the press. Falls back to soft daylight if any of it is missing.
-		void GameLight(Render3D::Frame& place)
+		// The library round the press, lit by the time of day in the game: daylight through the windows on the left by
+		// day (warm at dawn and dusk), and by night a dim moon in the windows and the lantern over the bench.
+		float g_day = 1.f;
+		void TimeLight(Render3D::Frame& place)
 		{
-			float amb[3]{ .30f, .30f, .32f }, key[3]{ 1.1f, 1.05f, .98f }, dir[3]{ -.45f, -.35f, .82f };
-			auto* pc = RE::PlayerCharacter::GetSingleton();
-			RE::TESObjectREFR* at = pc;
-			if (auto st = GetState().pressRef)
-				if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(st); r && r->GetParentCell() == (pc ? pc->GetParentCell() : nullptr)) at = r;
-			RE::NiPoint3 origin{}; float ang = 0;
-			if (at) { origin = at->GetPosition(); ang = at->GetAngleZ(); }
-			auto toLocal = [&](const RE::NiPoint3& w, bool isDir) {   // the world into the press's own space (z up)
-				const float dx = isDir ? w.x : w.x - origin.x, dy = isDir ? w.y : w.y - origin.y, dz = isDir ? w.z : w.z - origin.z;
-				const float c = std::cos(ang), sn = std::sin(ang);
-				return std::array<float, 3>{ dx * c - dy * sn, dx * sn + dy * c, dz };
-			};
-			auto* cell = pc ? pc->GetParentCell() : nullptr;
-			const bool inside = cell && cell->IsInteriorCell();
-			if (inside) {
-				if (auto* l = cell->GetLighting()) {
-					for (int k = 0; k < 3; ++k) { amb[k] = Lin(l->ambient[k] / 255.f) * 1.6f; key[k] = Lin(l->directional[k] / 255.f) * 1.4f; }
-					const float xy = l->directionalXY * 3.14159265f / 180, z = l->directionalZ * 3.14159265f / 180;
-					const auto d = toLocal({ std::sin(xy) * std::cos(z), std::cos(xy) * std::cos(z), std::max(.35f, std::abs(std::sin(z))) }, true);
-					for (int k = 0; k < 3; ++k) dir[k] = d[k];
-				}
-			} else if (auto* sky = RE::Sky::GetSingleton()) {
-				const auto& a = sky->skyColor[RE::TESWeather::ColorTypes::kAmbient];
-				for (int k = 0; k < 3; ++k) amb[k] = Lin(a[k]) * 1.5f;
-				if (sky->sun && sky->sun->light) {
-					const auto& lr = sky->sun->light->GetLightRuntimeData();
-					for (int k = 0; k < 3; ++k) key[k] = Lin(lr.diffuse[k]) * 1.5f;
-					const auto& wd = sky->sun->light->GetWorldDirection();   // the way the light travels
-					const auto  d = toLocal({ -wd.x, -wd.y, std::max(.2f, -wd.z) }, true);
-					for (int k = 0; k < 3; ++k) dir[k] = d[k];
-				}
-			}
-			// never pitch black: a little of the room always shows
-			const float lum = amb[0] * .3f + amb[1] * .59f + amb[2] * .11f;
-			if (lum < .06f) for (float& v : amb) v += .06f - lum;
-			const float l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+			float h = 12.f;
+			if (auto* cal = RE::Calendar::GetSingleton()) h = cal->GetHour();
+			auto ss = [](float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); };
+			const float day = ss(5.f, 7.f, h) * (1.f - ss(18.5f, 20.5f, h));
+			const float edge = day * (1.f - day) * 4.f;   // dawn and dusk: the light warms
+			g_day = day;
+			const float dayKey[3]{ 1.35f, 1.3f, 1.22f }, duskKey[3]{ 1.25f, .82f, .5f }, nightKey[3]{ .1f, .12f, .2f };
+			const float daySky[3]{ .34f, .35f, .38f }, nightSky[3]{ .045f, .05f, .07f };
 			for (int k = 0; k < 3; ++k) {
-				place.keyDir[k] = l > 1e-4f ? dir[k] / l : (k == 2 ? 1.f : 0.f);
-				place.keyColor[k] = key[k];
-				place.sky[k] = amb[k];
-				place.ground[k] = amb[k] * .45f;
-				place.backdrop[k] = std::pow(std::clamp(amb[k] * .5f, 0.f, 1.f), 1 / 2.2f);
+				const float dk = dayKey[k] * (1 - edge) + duskKey[k] * edge;
+				place.keyColor[k] = nightKey[k] + (dk - nightKey[k]) * day;
+				place.sky[k] = nightSky[k] + (daySky[k] - nightSky[k]) * day;
+				place.ground[k] = place.sky[k] * .5f;
 			}
-			place.backdrop[0] *= 1.08f; place.backdrop[2] *= .9f;   // (a warm room behind)
-			// the brightest light round it
-			place.lamp[3] = 0;
-			auto& ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
-			if (ssn && at) {
-				float best = 0;
-				auto consider = [&](RE::BSLight* bl) {
-					if (!bl || !bl->light) return;
-					auto*       nl = bl->light.get();
-					const auto& lr = nl->GetLightRuntimeData();
-					const auto& wp = nl->world.translate;
-					const float reach = lr.radius.x, d = wp.GetDistance(origin);
-					if (reach <= 1 || d > reach * 1.2f) return;
-					const float strength = (lr.diffuse[0] * .3f + lr.diffuse[1] * .59f + lr.diffuse[2] * .11f) * lr.fade * std::pow(std::max(0.f, 1 - d / (reach * 1.2f)), 2);
-					if (strength <= best) return;
-					best = strength;
-					const auto p = toLocal(wp, false);
-					for (int k = 0; k < 3; ++k) { place.lamp[k] = p[k]; place.lampColor[k] = Lin(lr.diffuse[k]) * std::min(lr.fade, 3.f) * 1.4f; }
-					place.lamp[3] = reach * 1.2f;
-				};
-				for (auto& bl : ssn->GetRuntimeData().activeLights) consider(bl.get());
-				for (auto& bl : ssn->GetRuntimeData().activeShadowLights) consider(bl.get());
-			}
-			logger::info("print run light: {} ambient ({:.2f} {:.2f} {:.2f}), key ({:.2f} {:.2f} {:.2f}) from ({:.2f} {:.2f} {:.2f}), lamp reach {:.0f}",
-				inside ? "interior" : "exterior", amb[0], amb[1], amb[2], key[0], key[1], key[2], place.keyDir[0], place.keyDir[1], place.keyDir[2], place.lamp[3]);
+			const float d[3]{ -.72f, .18f, .62f }; const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);   // in through the windows
+			for (int k = 0; k < 3; ++k) place.keyDir[k] = d[k] / l;
+			place.backdrop[0] = .045f; place.backdrop[1] = .04f; place.backdrop[2] = .035f;
+			// the lantern over the bench: lit from dusk, a little even by day
+			const float lamp = .12f + .88f * (1 - day);
+			place.lamp[0] = -90; place.lamp[1] = 60; place.lamp[2] = 246; place.lamp[3] = 640;
+			place.lampColor[0] = 1.55f * lamp; place.lampColor[1] = 1.02f * lamp; place.lampColor[2] = .55f * lamp;
+			logger::info("print run: hour {:.1f}, daylight {:.2f}", h, day);
 		}
 	}
 
@@ -914,7 +873,27 @@ namespace hq::print
 		Scene::Place(idFloor, { 0, 0, 0 }, {});
 		Render3D::Frame place;
 		place.own = true;
-		GameLight(place);   // the light where the press stands, as the game has it now
+		TimeLight(place);
+		// the room: walls, shelves of books, the windows and the lantern (art/room.py)
+		{
+			const Scene::Id lib = Scene::Add("Hearthquill\\Lab\\Library.nif"), win = Scene::Add("Hearthquill\\Lab\\Windows.nif");
+			const Scene::Id lan = Scene::Add("Hearthquill\\Lab\\Lantern.nif"), gl = Scene::Add("Hearthquill\\Lab\\LanternGlass.nif");
+			for (Scene::Id id : { lib, win, lan, gl }) if (id >= 0) Scene::Place(id, { 0, 0, 0 }, {});
+			const float day = g_day;
+			if (win >= 0) {   // the sky in the windows
+				auto& lk = Scene::LookOf(win);
+				const float c[3]{ .85f * day + .02f, .9f * day + .03f, 1.f * day + .07f };
+				for (int k = 0; k < 3; ++k) lk.emissive[k] = c[k];
+				lk.shadow = false;
+			}
+			if (gl >= 0) {   // the lantern's flame through its glass
+				auto& lk = Scene::LookOf(gl);
+				const float on = .25f + .75f * (1 - day);
+				lk.emissive[0] = 1.6f * on; lk.emissive[1] = 1.05f * on; lk.emissive[2] = .5f * on;
+				lk.shadow = false;
+			}
+			for (Scene::Id id : { lib, win, lan, gl }) if (id >= 0) Scene::LookOf(id).occludes = false;
+		}
 		Scene::SetPlace(place);
 		Scene::SetShadowBox({ 20, 0, 60 }, 260, 160);
 		View("idle");
@@ -1353,7 +1332,7 @@ namespace Grind
 			}
 			if (g_step == 3 && bd.phase == "sew") {
 				h.thread = true;
-				h.eye = L(bd.ndX, bd.ndY + 5.4, bd.ndZ);   // the eye, near the needle's top
+				h.eye = L(bd.ndX, bd.ndY, bd.ndZ) + bd.ndQ.Rotate(V{ 0, 0, 5.5 });   // the eye: the needle's top end (it is 12 long, its middle at its origin)
 				const int a = bd.sewing ? bd.sewHole : bd.si - 1;
 				if (a >= 0) h.anchor = L(bd.holes[a][0], TOP(), bd.holes[a][1]);
 				else { h.tail = true; h.anchor = L(bd.ndX + 1.5, bd.ndY - 2, bd.ndZ + 1); }
