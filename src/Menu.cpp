@@ -63,13 +63,34 @@ namespace hq::menu
 			SKSE::GetTaskInterface()->AddTask([s = std::move(s)] { sync::FromPage(s); });
 		}
 
-		std::string Visible(const std::string& t)
+		std::string VisibleFresh(const std::string& t)
 		{
 			static const std::regex tag(
 				R"(<\/?(b|i|u)>|<p\s+align\s*=\s*['"]?(center|left|right)['"]?\s*>|<\/p>|<font\s+size\s*=\s*['"]?(\d+)['"]?\s*>|<\/font>|<br\s*\/?>|\[pagebreak\])",
 				std::regex::ECMAScript | std::regex::icase);
 			return std::regex_replace(t, tag, "");
 		}
+		// the text without its markup, remembered per text (the desk's meter, the drafts' excerpts and the bind tab asked
+		// for it every frame, a regex over the whole book each time)
+		struct VisInfo { std::string vis, excerpt; std::size_t words = 0; };
+		const VisInfo& Vis(const std::string& t)
+		{
+			static std::unordered_map<std::size_t, VisInfo> cache;
+			const std::size_t key = std::hash<std::string>{}(t) ^ (t.size() * 0x9E3779B97F4A7C15ull);
+			if (auto it = cache.find(key); it != cache.end()) return it->second;
+			if (cache.size() > 256) cache.clear();
+			VisInfo v; v.vis = VisibleFresh(t);
+			bool in = false, sp = false;
+			for (char c : v.vis) {
+				const bool w = c == ' ' || c == '\n' || c == '\t' || c == '\r';
+				if (!w && !in) ++v.words;
+				in = !w;
+				if (v.excerpt.size() < 140) { if (w) { if (!sp && !v.excerpt.empty()) v.excerpt += ' '; sp = true; } else { v.excerpt += c; sp = false; } }
+			}
+			while (!v.excerpt.empty() && v.excerpt.back() == ' ') v.excerpt.pop_back();
+			return cache.emplace(key, std::move(v)).first->second;
+		}
+		const std::string& Visible(const std::string& t) { return Vis(t).vis; }
 		std::string Num(long long v)   // toLocaleString
 		{
 			std::string s = std::to_string(v), o;
@@ -78,7 +99,7 @@ namespace hq::menu
 		}
 		int Level() { return LevelOf(S.value("xp", 0)); }
 		Grade GradeFrom(const std::string& g) { return g == "Fine" ? Grade::Fine : g == "Smudged" ? Grade::Smudged : Grade::Good; }
-		long long BookValue(const json& b, Grade g) { return rules::BookValue(VisibleLength(b.value("text", "")), Level(), g); }
+		long long BookValue(const json& b, Grade g) { return rules::BookValue(Vis(b.value("text", "")).vis.size(), Level(), g); }
 		book::Fonts BookFonts() { return { overlay::GetFonts().book, overlay::GetFonts().bookItalic }; }
 		int PagesOf(const json& b) { return book::PagesOf(b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); }
 		std::string CoverLabel(const json& b)
@@ -132,7 +153,7 @@ namespace hq::menu
 			for (auto& d : S["drafts"]) if (d.value("id", "") == S.value("cur", json()).get<std::string>()) return &d;
 			return nullptr;
 		}
-		bool IsEmpty() { auto v = Visible(S.value("text", "")); return v.find_first_not_of(" \t\r\n") == std::string::npos; }
+		bool IsEmpty() { const auto& v = Visible(S.value("text", "")); return v.find_first_not_of(" \t\r\n") == std::string::npos; }
 		bool IsDirty()
 		{
 			if (IsEmpty()) return false;
@@ -171,9 +192,9 @@ namespace hq::menu
 			ImGui::SameLine(0, 30);
 			ImGui::SetNextItemWidth(300); if (InputStr("Author", author)) S["author"] = author;
 			// the meter: characters of the 40,000 a book can hold, and words
-			const std::string vis = Visible(S.value("text", ""));
-			std::size_t words = 0; bool in = false;
-			for (char c : vis) { const bool sp = c == ' ' || c == '\n' || c == '\t' || c == '\r'; if (!sp && !in) ++words; in = !sp; }
+			const auto& vi = Vis(S.value("text", ""));
+			const std::string& vis = vi.vis;
+			const std::size_t words = vi.words;
 			ImGui::TextColored(vis.size() >= kMaxChars ? SMUDGED : DIM, "%s / %s characters  ·  %s words", Num(static_cast<long long>(vis.size())).c_str(), Num(kMaxChars).c_str(), Num(static_cast<long long>(words)).c_str());
 			g_ed.Load(S.value("text", ""));
 			if (g_ed.Draw("manuscript", ImGui::GetContentRegionAvail().y - 56, EdFonts(), kMaxChars)) S["text"] = g_ed.Text();
@@ -274,7 +295,7 @@ namespace hq::menu
 			auto row = [](const char* k, const std::string& v) { ImGui::TextColored(DIM, "%s", k); ImGui::SameLine(130); ImGui::TextWrapped("%s", v.c_str()); };
 			row("Title", title.empty() ? "Untitled" : title);
 			row("Author", author.empty() ? "Anonymous" : author);
-			row("Length", Num(static_cast<long long>(VisibleLength(text))) + " characters, " + std::to_string(PagesOf(cur)) + " pages");
+			row("Length", Num(static_cast<long long>(Vis(text).vis.size())) + " characters, " + std::to_string(PagesOf(cur)) + " pages");
 			row("Cover", COVERS[cover].name);
 			row("Colour", DYES[dye].name);
 			row("Game mesh", pool::CoverModel(static_cast<std::uint8_t>(cover), static_cast<std::uint8_t>(dye)));
@@ -341,9 +362,9 @@ namespace hq::menu
 				ImGui::PushID(static_cast<int>(k));
 				ImGui::BeginChild("d", { 300, 190 }, true);
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", d.value("title", "").empty() ? "Untitled" : d.value("title", "").c_str()); ImGui::PopFont();
-				std::string ex = Visible(d.value("text", "")); ex = std::regex_replace(ex, std::regex("\\s+"), " "); if (ex.size() > 140) ex.resize(140);
+				const std::string ex = Vis(d.value("text", "")).excerpt;
 				ImGui::TextColored(DIM, "%s", ex.empty() ? "(no text yet)" : ex.c_str());
-				ImGui::Text("%s characters%s", Num(static_cast<long long>(VisibleLength(d.value("text", "")))).c_str(),
+				ImGui::Text("%s characters%s", Num(static_cast<long long>(Vis(d.value("text", "")).vis.size())).c_str(),
 					S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>() ? " · open on the desk" : "");
 				if (Btn("Open")) {
 					if (!(S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>())) { LeaveCurrent(); LoadDesk(d.value("title", ""), d.value("author", ""), d.value("text", ""), d["id"]); Save(); }
@@ -372,7 +393,7 @@ namespace hq::menu
 				ImGui::BeginChild("b", { 220, 330 }, true);
 				CoverImage(std::clamp(b.value("cover", 0), 0, 8), std::clamp(b.value("dye", 0), 0, 5), { 120, 150 }, false);
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", b.value("title", "").c_str()); ImGui::PopFont();
-				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(VisibleLength(b.value("text", "")))).c_str());
+				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str());
 				ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
 				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; }
 				ImGui::SameLine();
@@ -439,7 +460,7 @@ namespace hq::menu
 				ImGui::EndCombo();
 			}
 			const int pages = PagesOf(b);
-			ImGui::TextColored(DIM, "%s characters · %d pages · %s", Num(static_cast<long long>(VisibleLength(b.value("text", "")))).c_str(), pages, CoverLabel(b).c_str());
+			ImGui::TextColored(DIM, "%s characters · %d pages · %s", Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str(), pages, CoverLabel(b).c_str());
 			ImGui::TextColored(DIM, "Copies");
 			if (ImGui::Button("-", { 40, 40 })) P_n = std::max(1, P_n - 1);
 			ImGui::SameLine(); ImGui::Text("  %d  ", P_n); ImGui::SameLine();
@@ -487,7 +508,7 @@ namespace hq::menu
 			char note[160];
 			std::snprintf(note, sizeof note, "Value per copy. Materials come to about %.1fg a copy (%d%% of a Good copy).", per, static_cast<int>(JsRound(per / std::max<long long>(1, good) * 100)));
 			ImGui::TextColored(DIM, "%s", note);
-			const bool longEnough = VisibleLength(b.value("text", "")) >= kMinChars;
+			const bool longEnough = Vis(b.value("text", "")).vis.size() >= kMinChars;
 			if (Btn("Start printing", true, ok && longEnough)) {
 				// the run at the press, in its own scene (Print.cpp); the menu comes back with its result
 				g_close = true;

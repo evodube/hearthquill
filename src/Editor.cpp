@@ -74,7 +74,7 @@ namespace hq::editor
 			return g ? g->AdvanceX * px / f->FontSize : px * .5f;
 		}
 
-		Lay LayoutDoc(const Doc& d, float W, const Fonts& f)
+		Lay LayoutDocFresh(const Doc& d, float W, const Fonts& f)
 		{
 			Lay L;
 			L.x.resize(d.size());
@@ -120,6 +120,23 @@ namespace hq::editor
 			}
 			L.height = y + kPadY;
 			return L;
+		}
+		// laid out again only when the text, the width or the fonts change (it was laid out twice a frame, every frame:
+		// a long book made the desk crawl). Keyed on a quick hash of the whole document.
+		const Lay& LayoutDoc(const Doc& d, float W, const Fonts& f)
+		{
+			static Lay         s_lay;
+			static std::size_t s_key = 0;
+			std::size_t h = 1469598103934665603ull;
+			auto mix = [&](std::size_t v) { h = (h ^ v) * 1099511628211ull; };
+			mix(d.size()); mix(std::hash<float>{}(W)); mix(reinterpret_cast<std::size_t>(f.regular)); mix(reinterpret_cast<std::size_t>(f.italic));
+			mix(std::hash<float>{}(book::Em()));
+			for (const auto& P : d) {
+				mix(P.ch.size() * 8 + (P.pb ? 1 : 0) + (P.h ? 2 : 0) + (P.c ? 4 : 0));
+				for (const auto& c : P.ch) mix(static_cast<std::size_t>(c.c) * 4 + (c.b ? 1 : 0) + (c.i ? 2 : 0));
+			}
+			if (h != s_key || s_lay.lines.empty()) { s_lay = LayoutDocFresh(d, W, f); s_key = h; }
+			return s_lay;
 		}
 
 		int LineOf(const Lay& L, int p, int k)
@@ -380,7 +397,7 @@ namespace hq::editor
 		auto*        dl = ImGui::GetWindowDrawList();
 		const float  W = ImGui::GetContentRegionAvail().x + ImGui::GetStyle().WindowPadding.x * 2;
 		const ImVec2 o = ImGui::GetCursorScreenPos() - ImGui::GetStyle().WindowPadding;
-		const Lay    L = LayoutDoc(doc, W, f);
+		const Lay&   L = LayoutDoc(doc, W, f);
 		{   // the parchment gradient over the whole visible page
 			const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
 			dl->AddRectFilledMultiColor(wp, wp + ws, IM_COL32(0xec, 0xdc, 0xb6, 255), IM_COL32(0xec, 0xdc, 0xb6, 255), IM_COL32(0xe2, 0xcf, 0xa3, 255), IM_COL32(0xe2, 0xcf, 0xa3, 255));
@@ -517,7 +534,7 @@ namespace hq::editor
 		}
 
 		// draw (after input, with the layout of this frame's text)
-		const Lay   D = LayoutDoc(doc, W, f);
+		const Lay&  D = LayoutDoc(doc, W, f);
 		const auto  ink = IM_COL32(0x3a, 0x27, 0x16, 255);
 		const auto  sel = IM_COL32(0xd8, 0xb4, 0x6a, 110);
 		auto [sa, sb] = Sel();
