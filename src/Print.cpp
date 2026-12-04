@@ -575,7 +575,20 @@ namespace hq::print
 			bd.shX = cx; bd.shZ = cz;
 			g_hideDirty = true;
 		}
-		double CutCoverage() { double s = 0; for (char c : bd.cut) s += c; return s / bd.per.size(); }
+		double CutCoverage()
+		{
+			// a lone point the blades stepped over (cut on both sides of it) counts as cut: what's left is a real gap
+			std::vector<std::size_t> fill;
+			for (std::size_t i = 0; i < bd.per.size(); ++i) {
+				if (bd.cut[i]) continue;
+				int n = 0;
+				for (std::size_t j = 0; j < bd.per.size() && n < 2; ++j)
+					if (bd.cut[j] && std::hypot(bd.per[i].first - bd.per[j].first, bd.per[i].second - bd.per[j].second) < .75) ++n;
+				if (n >= 2) fill.push_back(i);
+			}
+			for (auto i : fill) { bd.cut[i] = 1; g_hideDirty = true; }
+			double s = 0; for (char c : bd.cut) s += c; return s / bd.per.size();
+		}
 		void PlaceRig();
 		void FinishCut()
 		{
@@ -727,8 +740,8 @@ namespace hq::print
 				else if (bd.drag && down) {
 					CutTo(hx, hz);
 					const double c = CutCoverage();
-					Label("Cut " + std::to_string((int)std::round(std::min(1.0, c / .97) * 100)) + "%");
-					if (c >= .97) { bd.drag = false; bd.phase = "cutdone"; FinishCut(); }
+					Label(c >= 1 ? "Cut 100%" : "Cut " + std::to_string(std::min(99, (int)std::floor(c * 100))) + "% - follow the chalk all the way round");
+					if (c >= 1) { bd.drag = false; bd.phase = "cutdone"; FinishCut(); }
 				} else if (!bd.drag) { bd.shX = hx; bd.shZ = hz; }
 				if (released) bd.drag = false;
 				// RuinsScissor01 lies flat with its blades along +x (tips at x 22, the rings at -22): stood up on its edge,

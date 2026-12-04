@@ -2,6 +2,8 @@
 #include "BookText.h"
 #include "Serialization.h"
 #include "Overlay.h"
+#include "Audio.h"
+#include <thread>
 #include "lab/Render3D.h"
 #include "lab/Scene.h"
 
@@ -53,6 +55,7 @@ namespace
 			hq::overlay::Install();   // the menu (ImGui over the game; the menu key opens and closes it)
 			Scene::Register();        // the print run's scene (its menu pauses the game)
 			Render3D::Prewarm();      // its shaders, compiled in the background
+			std::thread([] { Audio::Ready(); }).detach();   // the sound bank loaded now, so the first sound is on time
 			RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink(Activate::Get());
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
