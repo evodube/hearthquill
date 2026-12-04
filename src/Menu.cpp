@@ -346,7 +346,7 @@ namespace hq::menu
 				S["sold"][title] = S["sold"].value(title, 0) + 1;
 			}
 			S["gold"] = S.value("gold", 0) + got;
-			if (got > 0) Audio::Take("coins_", .6f, .05f);
+			if (got > 0) Audio::Gold(true);
 			S["xp"] = S.value("xp", 0) + xp;
 			s2["n"] = s2.value("n", 0) - n;
 			if (s2.value("n", 0) <= 0) S["stock"].erase(i);
@@ -367,7 +367,7 @@ namespace hq::menu
 				"The press's creaks and thud, the carriage, the paper, the ink roller",
 				"The awl, needle and thread, the shears, the paste brush, the leather",
 				"Coins when buying and selling, opening a book, turning its pages" };
-			static const char* kTest[] = { "press_", "press_", "snip_", "coins_" };
+			static const char* kTest[] = { "press_", "press_", "snip_", "" };
 			for (int g = 0; g < 4; ++g) {
 				ImGui::PushID(g);
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::Text("%s", kName[g]); ImGui::PopFont();
@@ -375,9 +375,9 @@ namespace hq::menu
 				int v = static_cast<int>(std::lround(Audio::GetVolume(g) * 100));
 				ImGui::SetNextItemWidth(420);
 				if (ImGui::SliderInt("##v", &v, 0, 100, "%d%%")) Audio::SetVolume(g, v / 100.f, false);
-				if (ImGui::IsItemDeactivatedAfterEdit()) { Audio::SetVolume(g, v / 100.f, true); Audio::Take(kTest[g], .8f, .04f); }
+				if (ImGui::IsItemDeactivatedAfterEdit()) { Audio::SetVolume(g, v / 100.f, true); if (g == 3) Audio::Gold(true); else Audio::Take(kTest[g], .8f, .04f); }
 				ImGui::SameLine();
-				if (Btn("Test")) Audio::Take(kTest[g], .8f, .04f);
+				if (Btn("Test")) { if (g == 3) Audio::Gold(true); else Audio::Take(kTest[g], .8f, .04f); }
 				ImGui::SameLine();
 				if (v != 80 && Btn("Reset")) { Audio::SetVolume(g, .8f, true); }
 				ImGui::Spacing(); ImGui::Spacing();
@@ -505,7 +505,7 @@ namespace hq::menu
 				ImGui::TextWrapped("Printing copies takes a printing press. Buy one and print from here, any time the menu is open.");
 				if (Btn("Buy a printing press, 1,000g", true)) {
 					if (S.value("gold", 0) < kPressCost) g_pressWarn = "You need 1,000 gold.";
-					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); Audio::Take("coins_", .6f, .05f); }
+					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); Audio::Gold(false); }
 				}
 				if (!g_pressWarn.empty()) ImGui::TextColored(SMUDGED, "%s", g_pressWarn.c_str());
 				ImGui::EndChild();
@@ -550,7 +550,7 @@ namespace hq::menu
 						ImGui::PushID(i);
 						if (Btn(("Buy " + std::to_string(miss) + " (" + std::to_string(miss * it.value) + "g)").c_str())) {
 							if (S.value("gold", 0) < miss * it.value) g_pWarn = "Not enough gold.";
-							else { S["gold"] = S.value("gold", 0) - miss * it.value; S["inv"][it.key] = have + miss; Save(); Audio::Take("coins_", .5f, .05f); }
+							else { S["gold"] = S.value("gold", 0) - miss * it.value; S["inv"][it.key] = have + miss; Save(); Audio::Gold(false); }
 						}
 						ImGui::PopID();
 					}
