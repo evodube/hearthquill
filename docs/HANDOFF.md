@@ -134,8 +134,8 @@ The plan keeps the mod light on requirements (SKSE only, unlike Dynamic Book Fra
 
 - NIFs (art/build.py, from preview/assets/press.json and the tools dumped from the running preview): HQ_Press.nif with nodes HQ_Frame, HQ_Screw, HQ_Lever, HQ_Platen, HQ_Carriage > (HQ_Forme, HQ_Sheet > HQ_SheetBlank / HQ_SheetPrinted, HQ_Tympan > HQ_Frisket), two static convex-hull collisions (body, rails); HQ_InkRoller.nif (node HQ_RollerDrum turns), HQ_Awl, HQ_Needle, HQ_PasteBrush. Baked AO and edge wear are vertex colours; tympan/frisket paper panels are wood. SSE layout copied from vanilla (tangent = +v, bitangent = +u, as vanilla stores them). art/view.py renders the built files from their bytes.
 - ESP (esp/gen_esp.py): ESL-flagged Hearthquill.esp, HQ_Book001-250 at 0x800-0x8F9 (VendorItemBook keyword), HQ_PressActivator 0xA00, props 0xA01-0xA04.
-- SKSE (src/, CommonLibSSE-NG submodule at Hearthsworn's commit): Rules (line-for-line port; tests/rules_test.py), BookPool, BookText (MinHook detour on BookMenu::OpenBookMenu 50122/51053), Serialization (co-save holds the page's own state JSON + pool slots + press), Sync (page saves -> real gold, materials, press, bound books), WebUi (Magelight host: F6 / using the press), PressRig (preview numbers).
-- In game the menu is the preview page itself (Data/Magelight/Hearthquill/views/menu), booted from the co-save; tests/ingame_test.py runs it the way Magelight does (no WebGL). Printed copies live in the co-save and sell from the Library tab as in the preview; the bound original goes to the inventory.
+- SKSE (src/, CommonLibSSE-NG submodule at Hearthsworn's commit): Rules (line-for-line port; tests/rules_test.py), BookPool, BookText (MinHook detour on BookMenu::OpenBookMenu 50122/51053), Serialization (co-save holds the preview-shaped state JSON + pool slots + press), Sync (state changes -> real gold, materials, press, bound books), Overlay + Menu (ImGui: F6 / using the press), Book (pagination), PressRig (preview numbers).
+- In game the menu is native ImGui (no Magelight), the preview's layout and actions; cover pictures rendered from the preview (data/SKSE/Plugins/Hearthquill/Covers). Printed copies live in the co-save and sell from the Library tab as in the preview; the bound original goes to the inventory.
 - CI (.github/workflows/build.yml) runs only by hand or on v* tags.
 
 ## Open items and working preferences
@@ -145,7 +145,10 @@ The plan keeps the mod light on requirements (SKSE only, unlike Dynamic Book Fra
 - [x] The binding hide uses up the run's Leather
 - [ ] 2D fallback minigame: Dan said not to do this
 - [x] In-game build started
-- [x] Menu wired through Magelight: the preview page itself (tools/make_ingame.py), synced by Sync.cpp
+- [x] Menu without Magelight (Dan's call): native ImGui (Overlay.cpp from Hearthsworn's classic ledger, Menu.cpp), the preview's tabs and actions on the same state object; Bind, Library (drafts, shelf, printed copies, selling) and Print are done
+- [ ] Writing desk: the WYSIWYG editor (no visible tags, headings / centred / page break / bold / italic, word wrap). For now the desk is a plain text box that shows the markup
+- [ ] Preview tab and Read: the two-page spread with the half-page fold, from Book.cpp's pages
+- Native pagination matches the browser's page count on 12 of 13 test books (tests/pages_test.py); the other is one page off
 - [ ] Port the print minigame to the world press: PressRig + the binding pieces + the preview's step scoring (ink coverage, paper snap, pull, binding). The menu already hands the run over (ui {run:{book,n}}); finish it by updating the page state as the preview's finish() does
 - [x] Cover recolours: 45 NIF copies + dyed DDS (art/covers.py, matches the preview's dyeTex pixel for pixel)
 - [x] Binding pieces as NIFs: HQ_BookBlock (mark/hole/sewing nodes), HQ_Hide, HQ_Cover (hinged); layout in art/binding_layout.json

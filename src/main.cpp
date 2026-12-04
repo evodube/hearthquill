@@ -1,7 +1,7 @@
 #include "BookPool.h"
 #include "BookText.h"
 #include "Serialization.h"
-#include "WebUi.h"
+#include "Overlay.h"
 
 namespace
 {
@@ -26,24 +26,6 @@ namespace
 		logger::info("menu key: scan code {:#x}", g_menuKey);
 	}
 
-	// the menu key opens the writing desk, when no other menu is up
-	struct Keys : RE::BSTEventSink<RE::InputEvent*>
-	{
-		RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_ev, RE::BSTEventSource<RE::InputEvent*>*) override
-		{
-			for (auto* e = a_ev ? *a_ev : nullptr; e; e = e->next) {
-				if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) continue;
-				const auto* b = e->AsButtonEvent();
-				if (!b || b->GetDevice() != RE::INPUT_DEVICE::kKeyboard || !b->IsDown() || b->GetIDCode() != g_menuKey) continue;
-				auto* ui = RE::UI::GetSingleton();
-				if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::Console::MENU_NAME) || hq::webui::IsOpen()) continue;
-				hq::webui::Open("desk");
-			}
-			return RE::BSEventNotifyControl::kContinue;
-		}
-		static Keys* Get() { static Keys k; return &k; }
-	};
-
 	// using the printing press opens the menu on the Print tab
 	struct Activate : RE::BSTEventSink<RE::TESActivateEvent>
 	{
@@ -53,7 +35,7 @@ namespace
 				return RE::BSEventNotifyControl::kContinue;
 			auto* base = e->objectActivated->GetBaseObject();
 			const auto* press = RE::TESDataHandler::GetSingleton()->LookupForm(hq::pool::kPress, hq::pool::kPlugin);
-			if (base && base == press) hq::webui::Open("print");
+			if (base && base == press) hq::overlay::Open("print");
 			return RE::BSEventNotifyControl::kContinue;
 		}
 		static Activate* Get() { static Activate a; return &a; }
@@ -65,13 +47,13 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			if (!hq::pool::Init()) return;
 			hq::booktext::Install();
-			hq::webui::Startup();   // (Magelight wants its mods registered by kDataLoaded)
+			hq::overlay::SetMenuKey(g_menuKey);
+			hq::overlay::Install();   // the menu (ImGui over the game; the menu key opens and closes it)
 			RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink(Activate::Get());
-			RE::BSInputDeviceManager::GetSingleton()->AddEventSink(Keys::Get());
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:
-			hq::webui::SaveLoaded();
+			hq::overlay::Close();
 			break;
 		default:
 			break;

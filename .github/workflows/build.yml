@@ -117,7 +117,7 @@ jobs:
           Copy-Item data/Hearthquill.esp "$out/Data/"
           Copy-Item -Recurse data/meshes "$out/Data/meshes"
           Copy-Item -Recurse data/textures "$out/Data/textures"
-          Copy-Item -Recurse data/Magelight "$out/Data/Magelight"
+          Copy-Item -Recurse data/SKSE/Plugins/Hearthquill "$out/Data/SKSE/Plugins/Hearthquill"
           Copy-Item CREDITS.md "$out/Data/SKSE/Plugins/Hearthquill-CREDITS.md"
           Get-ChildItem -Recurse $out | Format-Table FullName, Length
 

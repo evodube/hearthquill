@@ -1,0 +1,457 @@
+// The ImGui overlay: Present hook, input hook, fonts, theme, textures. The plumbing follows Hearthsworn's classic ledger
+// (src/Overlay.cpp there), which has been through players' setups: the input dispatch hook, keys read back from Windows so
+// none stick, the game paused and its controls off while the menu is open.
+#include "Overlay.h"
+
+#include "Book.h"
+#include "Menu.h"
+
+#include <d3d11.h>
+#include <dxgi.h>
+#include <wincodec.h>
+
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+
+namespace hq::overlay
+{
+	namespace
+	{
+		struct InputMsg
+		{
+			enum class Kind { MouseMove, MouseButton, Wheel, Key, Char } kind;
+			float    x = 0, y = 0;
+			int      button = 0;
+			ImGuiKey key = ImGuiKey_None;
+			bool     down = false;
+		};
+		std::mutex            g_inputMtx;
+		std::vector<InputMsg> g_input;
+
+		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
+		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
+		std::mutex                 g_tabMtx;
+		std::string                g_wantTab = "desk";
+
+		IDXGISwapChain*      g_sc = nullptr;
+		ID3D11Device*        g_dev = nullptr;
+		ID3D11DeviceContext* g_ctx = nullptr;
+		HWND                 g_hwnd = nullptr;
+		bool                 g_ready = false, g_failed = false, g_centerMouse = true;
+		float                g_mouseX = 0, g_mouseY = 0;
+		std::chrono::steady_clock::time_point g_lastFrame{};
+		Fonts g_fonts;
+
+		using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+		PresentFn g_present = nullptr;
+		using DispatchFn = void (*)(RE::BSTEventSource<RE::InputEvent*>*, RE::InputEvent* const*);
+		DispatchFn g_dispatch = nullptr;
+
+		std::filesystem::path Root()
+		{
+			wchar_t buf[MAX_PATH]{};
+			GetModuleFileNameW(nullptr, buf, MAX_PATH);
+			return std::filesystem::path(buf).parent_path() / L"Data" / L"SKSE" / L"Plugins" / L"Hearthquill";
+		}
+
+		// ---------------------------------------------------------------- input
+		wchar_t KeyToChar(std::uint32_t dik, bool shift, bool altGr)
+		{
+			const UINT sc = (dik & 0x7F) | ((dik & 0x80) ? 0xE000u : 0u);
+			HKL        layout = ::GetKeyboardLayout(::GetWindowThreadProcessId(::GetForegroundWindow(), nullptr));
+			const UINT vk = ::MapVirtualKeyExW(sc, MAPVK_VSC_TO_VK_EX, layout);
+			if (!vk) return 0;
+			BYTE st[256]{};
+			if (shift) st[VK_SHIFT] = st[VK_LSHIFT] = 0x80;
+			if (::GetKeyState(VK_CAPITAL) & 1) st[VK_CAPITAL] = 0x01;
+			if (altGr) st[VK_CONTROL] = st[VK_LCONTROL] = st[VK_MENU] = st[VK_RMENU] = 0x80;
+			wchar_t   out[8]{};
+			const int n = ::ToUnicodeEx(vk, sc, st, out, 8, 0x4, layout);
+			return (n == 1 && out[0] >= 0x20 && out[0] != 0x7F) ? out[0] : 0;
+		}
+
+		ImGuiKey KeyToImGui(std::uint32_t dik)
+		{
+			switch (dik) {
+			case 0x01: return ImGuiKey_Escape;
+			case 0xCB: return ImGuiKey_LeftArrow;
+			case 0xCD: return ImGuiKey_RightArrow;
+			case 0xC8: return ImGuiKey_UpArrow;
+			case 0xD0: return ImGuiKey_DownArrow;
+			case 0xC9: return ImGuiKey_PageUp;
+			case 0xD1: return ImGuiKey_PageDown;
+			case 0x0E: return ImGuiKey_Backspace;
+			case 0xD3: return ImGuiKey_Delete;
+			case 0x1C: return ImGuiKey_Enter;
+			case 0x9C: return ImGuiKey_KeypadEnter;
+			case 0xC7: return ImGuiKey_Home;
+			case 0xCF: return ImGuiKey_End;
+			case 0x0F: return ImGuiKey_Tab;
+			case 0x1E: return ImGuiKey_A;
+			case 0x30: return ImGuiKey_B;
+			case 0x2E: return ImGuiKey_C;
+			case 0x17: return ImGuiKey_I;
+			case 0x1F: return ImGuiKey_S;
+			case 0x2F: return ImGuiKey_V;
+			case 0x2D: return ImGuiKey_X;
+			case 0x15: return ImGuiKey_Y;
+			case 0x2C: return ImGuiKey_Z;
+			default: return ImGuiKey_None;
+			}
+		}
+
+		void Push(const InputMsg& m)
+		{
+			std::lock_guard lk(g_inputMtx);
+			if (g_input.size() < 1024) g_input.push_back(m);
+		}
+
+		bool GameMenuBlocks()
+		{
+			auto* ui = RE::UI::GetSingleton();
+			return !ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::Console::MENU_NAME) ||
+			       ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+		}
+
+		void HandleInput(RE::InputEvent* const* a_ev)
+		{
+			if (!a_ev) return;
+			for (auto* e = *a_ev; e; e = e->next) {
+				if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kMouseMove) {
+					if (g_open) {
+						auto* mm = static_cast<RE::MouseMoveEvent*>(e);
+						Push({ InputMsg::Kind::MouseMove, static_cast<float>(mm->mouseInputX), static_cast<float>(mm->mouseInputY) });
+					}
+					continue;
+				}
+				auto* btn = e->AsButtonEvent();
+				if (!btn) continue;
+				const auto code = btn->GetIDCode();
+				const bool down = btn->IsDown(), up = btn->IsUp();
+				if (!down && !up) continue;
+				const bool keyboard = e->GetDevice() == RE::INPUT_DEVICE::kKeyboard;
+				if (keyboard) {
+					const bool typing = g_open && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
+					if (down && code == g_menuKey && !typing) {   // the menu key opens and closes the menu
+						if (g_open || g_wantOpen) Close();
+						else if (!GameMenuBlocks()) Open("desk");
+						continue;
+					}
+					if (!g_open) continue;
+					if (code == 0x2A || code == 0x36) { InputMsg m{ InputMsg::Kind::Key }; m.key = ImGuiMod_Shift; m.down = down; Push(m); }
+					if (code == 0x1D || code == 0x9D) { InputMsg m{ InputMsg::Kind::Key }; m.key = ImGuiMod_Ctrl; m.down = down; Push(m); }
+					if (const ImGuiKey key = KeyToImGui(code); key != ImGuiKey_None) { InputMsg m{ InputMsg::Kind::Key }; m.key = key; m.down = down; Push(m); }
+					const bool ctrl = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0, alt = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+					const bool shift = (::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+					const bool altGr = (::GetAsyncKeyState(VK_RMENU) & 0x8000) != 0 || (ctrl && alt);
+					if (down && (!ctrl || altGr))
+						if (const wchar_t c = KeyToChar(code, shift, altGr)) { InputMsg m{ InputMsg::Kind::Char }; m.button = c; Push(m); }
+				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse && g_open) {
+					using MouseKey = RE::BSWin32MouseDevice::Key;
+					if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
+						if (down) { InputMsg m{ InputMsg::Kind::Wheel }; m.y = code == MouseKey::kWheelUp ? 1.f : -1.f; Push(m); }
+					} else if (code <= 4) {
+						InputMsg m{ InputMsg::Kind::MouseButton }; m.button = static_cast<int>(code); m.down = down; Push(m);
+					}
+				}
+			}
+		}
+
+		void DispatchHook(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
+		{
+			HandleInput(a_ev);
+			if (g_open || g_wantOpen) {   // the game (and other mods' hotkeys) get nothing while the menu is open
+				static RE::InputEvent* s_none[1] = { nullptr };
+				s_none[0] = nullptr;
+				g_dispatch(a_src, s_none);
+				return;
+			}
+			g_dispatch(a_src, a_ev);
+		}
+
+		bool InstallInputHook()
+		{
+			// BSInputDeviceManager: the SendEvent call inside the input polling function (SE 67315, AE 68617), as Hearthsworn
+			REL::Relocation<std::uintptr_t> target{ RELOCATION_ID(67315, 68617), 0x7B };
+			if (*reinterpret_cast<const std::uint8_t*>(target.address()) != 0xE8) {
+				logger::error("input hook: no call where expected; the menu can't take input");
+				return false;
+			}
+			SKSE::AllocTrampoline(32);
+			g_dispatch = reinterpret_cast<DispatchFn>(SKSE::GetTrampoline().write_call<5>(target.address(), &DispatchHook));
+			return g_dispatch != nullptr;
+		}
+
+		void DrainInput()
+		{
+			std::vector<InputMsg> msgs;
+			{
+				std::lock_guard lk(g_inputMtx);
+				msgs.swap(g_input);
+			}
+			auto& io = ImGui::GetIO();
+			if (g_resetKeys.exchange(false)) {
+				io.AddFocusEvent(false); io.AddFocusEvent(true);
+				for (int b = 0; b < 5; ++b) io.AddMouseButtonEvent(b, false);
+			}
+			// buttons and modifiers as Windows has them now: a release the game never saw can't leave one stuck
+			static constexpr int kVk[3] = { VK_LBUTTON, VK_RBUTTON, VK_MBUTTON };
+			const bool           swapped = ::GetSystemMetrics(SM_SWAPBUTTON) != 0;
+			for (int b = 0; b < 3; ++b)
+				if (io.MouseDown[b] && !(::GetAsyncKeyState(swapped && b < 2 ? kVk[1 - b] : kVk[b]) & 0x8000)) io.AddMouseButtonEvent(b, false);
+			if (io.KeyCtrl && !(::GetAsyncKeyState(VK_CONTROL) & 0x8000)) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+			if (io.KeyShift && !(::GetAsyncKeyState(VK_SHIFT) & 0x8000)) io.AddKeyEvent(ImGuiMod_Shift, false);
+			for (const auto& m : msgs) {
+				switch (m.kind) {
+				case InputMsg::Kind::MouseMove:
+					g_mouseX = std::clamp(g_mouseX + m.x, 0.f, io.DisplaySize.x - 1);
+					g_mouseY = std::clamp(g_mouseY + m.y, 0.f, io.DisplaySize.y - 1);
+					io.AddMousePosEvent(g_mouseX, g_mouseY);
+					break;
+				case InputMsg::Kind::MouseButton: io.AddMouseButtonEvent(m.button, m.down); break;
+				case InputMsg::Kind::Wheel: io.AddMouseWheelEvent(0, m.y); break;
+				case InputMsg::Kind::Key: io.AddKeyEvent(m.key, m.down); break;
+				case InputMsg::Kind::Char: io.AddInputCharacterUTF16(static_cast<ImWchar16>(m.button)); break;
+				}
+			}
+		}
+
+		// ---------------------------------------------------------------- open / close
+		void ApplyOpen(bool a_open)
+		{
+			if (g_open == a_open) return;
+			g_open = a_open;
+			g_wantOpen = a_open;
+			g_resetKeys = true;
+			if (a_open) g_centerMouse = true;
+			using UEFlag = RE::ControlMap::UEFlag;
+			constexpr auto blocked = static_cast<UEFlag>(
+				static_cast<std::uint32_t>(UEFlag::kMovement) | static_cast<std::uint32_t>(UEFlag::kLooking) |
+				static_cast<std::uint32_t>(UEFlag::kActivate) | static_cast<std::uint32_t>(UEFlag::kMenu) |
+				static_cast<std::uint32_t>(UEFlag::kFighting) | static_cast<std::uint32_t>(UEFlag::kJumping) |
+				static_cast<std::uint32_t>(UEFlag::kSneaking) | static_cast<std::uint32_t>(UEFlag::kWheelZoom) |
+				static_cast<std::uint32_t>(UEFlag::kPOVSwitch));
+			if (auto* cm = RE::ControlMap::GetSingleton()) cm->ToggleControls(blocked, !a_open);
+			// paused like the game's own menus (one pause of ours at most, given back on close)
+			static std::atomic<bool> s_paused{ false };
+			if (a_open && !s_paused.exchange(true))
+				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton()) ++ui->numPausesGame; });
+			else if (!a_open && s_paused.exchange(false))
+				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton(); ui && ui->numPausesGame > 0) --ui->numPausesGame; });
+			if (a_open) {
+				std::string tab;
+				{ std::lock_guard lk(g_tabMtx); tab = g_wantTab; }
+				menu::OnOpen(tab);
+			} else menu::OnClose();
+			logger::info("menu {}", a_open ? "opened" : "closed");
+		}
+
+		// ---------------------------------------------------------------- look: the preview's palette and fonts
+		ImVec4 Hex(std::uint32_t rgb, float a = 1) { return { ((rgb >> 16) & 255) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f, a }; }
+
+		void Theme()
+		{
+			auto& s = ImGui::GetStyle();
+			s.WindowRounding = s.FrameRounding = s.ChildRounding = s.PopupRounding = s.ScrollbarRounding = s.GrabRounding = 0;
+			s.WindowBorderSize = s.FrameBorderSize = 1;
+			s.WindowPadding = { 22, 18 };
+			s.FramePadding = { 12, 7 };
+			s.ItemSpacing = { 10, 9 };
+			auto* c = s.Colors;
+			c[ImGuiCol_WindowBg] = Hex(0x17110c);                 // --bg
+			c[ImGuiCol_ChildBg] = Hex(0x0c0906, .72f);           // --panel
+			c[ImGuiCol_PopupBg] = Hex(0x1d150e);
+			c[ImGuiCol_Border] = Hex(0xece2ce, .28f);             // --line
+			c[ImGuiCol_Text] = Hex(0xece2ce);                     // --ink
+			c[ImGuiCol_TextDisabled] = Hex(0xa89a82);             // --dim
+			c[ImGuiCol_FrameBg] = Hex(0x0c0906, .8f);
+			c[ImGuiCol_FrameBgHovered] = Hex(0x2a1f14);
+			c[ImGuiCol_FrameBgActive] = Hex(0x3a2a1a);            // --pink
+			c[ImGuiCol_Button] = Hex(0xd8b46a, .10f);            // .btn
+			c[ImGuiCol_ButtonHovered] = Hex(0xd8b46a, .22f);
+			c[ImGuiCol_ButtonActive] = Hex(0xd8b46a, .35f);
+			c[ImGuiCol_Header] = Hex(0xd8b46a, .18f);
+			c[ImGuiCol_HeaderHovered] = Hex(0xd8b46a, .26f);
+			c[ImGuiCol_HeaderActive] = Hex(0xd8b46a, .34f);
+			c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = Hex(0xd8b46a);
+			c[ImGuiCol_Separator] = Hex(0xece2ce, .28f);
+			c[ImGuiCol_ScrollbarBg] = Hex(0, 0);
+			c[ImGuiCol_ScrollbarGrab] = Hex(0xd8b46a, .3f);
+			c[ImGuiCol_TextSelectedBg] = Hex(0xd8b46a, .35f);
+		}
+
+		void LoadFonts()
+		{
+			auto& io = ImGui::GetIO();
+			const auto dir = Root() / L"Fonts";
+			auto load = [&](const wchar_t* f, float px) -> ImFont* {
+				const auto p = (dir / f).string();
+				std::error_code ec;
+				if (!std::filesystem::exists(dir / f, ec)) { logger::warn("font missing: {}", p); return nullptr; }
+				static const ImWchar ranges[] = { 0x0020, 0x00FF, 0x2010, 0x2027, 0x2212, 0x2212, 0 };
+				return io.Fonts->AddFontFromFileTTF(p.c_str(), px, nullptr, ranges);
+			};
+			g_fonts.ui = load(L"BarlowCondensed-Medium.ttf", 19);
+			if (!g_fonts.ui) g_fonts.ui = io.Fonts->AddFontDefault();
+			g_fonts.uiBig = load(L"BarlowCondensed-SemiBold.ttf", 24);
+			g_fonts.head = load(L"Cinzel-SemiBold.ttf", 22);
+			g_fonts.headBig = load(L"Cinzel-SemiBold.ttf", 34);
+			g_fonts.book = load(L"IMFellEnglish-Regular.ttf", 30);        // drawn at 15px and up: loaded large for sharp text
+			book::SetEm(book::EmFactorOf((dir / L"IMFellEnglish-Regular.ttf").string().c_str()));   // CSS em -> ImGui size
+			g_fonts.bookItalic = load(L"IMFellEnglish-Italic.ttf", 30);
+			io.FontDefault = g_fonts.ui;
+		}
+
+		bool InitImGui()
+		{
+			IMGUI_CHECKVERSION();
+			ImGui::CreateContext();
+			auto& io = ImGui::GetIO();
+			io.IniFilename = nullptr;
+			io.LogFilename = nullptr;
+			io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+			Theme();
+			LoadFonts();
+			return ImGui_ImplDX11_Init(g_dev, g_ctx) && ImGui_ImplDX11_CreateDeviceObjects();
+		}
+
+		// ---------------------------------------------------------------- textures (WIC)
+		struct Tex { ID3D11ShaderResourceView* srv = nullptr; int w = 0, h = 0; };
+		std::unordered_map<std::string, Tex> g_tex;
+
+		Tex LoadPng(const std::filesystem::path& p)
+		{
+			Tex t;
+			IWICImagingFactory*    f = nullptr;
+			IWICBitmapDecoder*     dec = nullptr;
+			IWICBitmapFrameDecode* fr = nullptr;
+			IWICFormatConverter*   cv = nullptr;
+			if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)))) return t;
+			if (SUCCEEDED(f->CreateDecoderFromFilename(p.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &dec)) &&
+				SUCCEEDED(dec->GetFrame(0, &fr)) && SUCCEEDED(f->CreateFormatConverter(&cv)) &&
+				SUCCEEDED(cv->Initialize(fr, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) {
+				UINT w = 0, h = 0;
+				cv->GetSize(&w, &h);
+				std::vector<std::uint8_t> px(static_cast<std::size_t>(w) * h * 4);
+				if (SUCCEEDED(cv->CopyPixels(nullptr, w * 4, static_cast<UINT>(px.size()), px.data()))) {
+					D3D11_TEXTURE2D_DESC d{};
+					d.Width = w; d.Height = h; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+					d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+					D3D11_SUBRESOURCE_DATA sd{ px.data(), w * 4, 0 };
+					ID3D11Texture2D* tex = nullptr;
+					if (SUCCEEDED(g_dev->CreateTexture2D(&d, &sd, &tex))) {
+						g_dev->CreateShaderResourceView(tex, nullptr, &t.srv);
+						tex->Release();
+						t.w = static_cast<int>(w); t.h = static_cast<int>(h);
+					}
+				}
+			}
+			if (cv) cv->Release();
+			if (fr) fr->Release();
+			if (dec) dec->Release();
+			f->Release();
+			return t;
+		}
+
+		// ---------------------------------------------------------------- Present
+		void OnPresent(IDXGISwapChain* sc)
+		{
+			if (!g_sc) {
+				DXGI_SWAP_CHAIN_DESC desc{};
+				if (FAILED(sc->GetDesc(&desc)) || FAILED(sc->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&g_dev))) || !g_dev) return;
+				g_dev->GetImmediateContext(&g_ctx);
+				g_sc = sc;
+				g_hwnd = desc.OutputWindow;
+			}
+			if (sc != g_sc) return;
+			if (g_wantOpen != g_open) ApplyOpen(g_wantOpen);
+			if (!g_open || g_failed) {
+				std::lock_guard lk(g_inputMtx);
+				g_input.clear();
+				return;
+			}
+			if (!g_ready) {
+				CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+				if (!InitImGui()) { g_failed = true; logger::error("ImGui failed to start"); ApplyOpen(false); return; }
+				g_ready = true;
+			}
+			ID3D11Texture2D* back = nullptr;
+			if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back))) || !back) return;
+			D3D11_TEXTURE2D_DESC bd{};
+			back->GetDesc(&bd);
+			auto& io = ImGui::GetIO();
+			io.DisplaySize = { static_cast<float>(bd.Width), static_cast<float>(bd.Height) };
+			const auto now = std::chrono::steady_clock::now();
+			io.DeltaTime = g_lastFrame.time_since_epoch().count() ? std::clamp(std::chrono::duration<float>(now - g_lastFrame).count(), .001f, .5f) : 1 / 60.f;
+			g_lastFrame = now;
+			if (g_centerMouse) {
+				g_centerMouse = false;
+				g_mouseX = io.DisplaySize.x / 2; g_mouseY = io.DisplaySize.y / 2;
+				io.AddMousePosEvent(g_mouseX, g_mouseY);
+			}
+			DrainInput();
+			io.MouseDrawCursor = true;
+			ImGui_ImplDX11_NewFrame();
+			ImGui::NewFrame();
+			if (!menu::Draw()) g_wantOpen = false;   // closed from inside (Esc / the close button)
+			ImGui::Render();
+			ID3D11RenderTargetView* rtv = nullptr;
+			if (SUCCEEDED(g_dev->CreateRenderTargetView(back, nullptr, &rtv))) {
+				g_ctx->OMSetRenderTargets(1, &rtv, nullptr);
+				ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+				rtv->Release();
+			}
+			back->Release();
+		}
+
+		HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* sc, UINT sync, UINT flags)
+		{
+			static bool s_dead = false;
+			if (!s_dead) {
+				__try { OnPresent(sc); } __except (EXCEPTION_EXECUTE_HANDLER) { s_dead = true; }
+			}
+			return g_present(sc, sync, flags);
+		}
+
+		bool InstallPresentHook()
+		{
+			auto* r = RE::BSGraphics::Renderer::GetSingleton();
+			auto* sc = r ? r->data.renderWindows[0].swapChain : nullptr;
+			if (!sc) return false;
+			auto** vt = *reinterpret_cast<void***>(sc);
+			DWORD   old = 0;
+			if (!::VirtualProtect(&vt[8], sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) return false;
+			g_present = reinterpret_cast<PresentFn>(vt[8]);
+			vt[8] = reinterpret_cast<void*>(&HookedPresent);
+			::VirtualProtect(&vt[8], sizeof(void*), old, &old);
+			return true;
+		}
+	}
+
+	bool Install()
+	{
+		const bool p = InstallPresentHook(), i = InstallInputHook();
+		logger::info("overlay: Present hook {}, input hook {}", p ? "on" : "FAILED", i ? "on" : "FAILED");
+		return p && i;
+	}
+
+	void Open(std::string_view tab)
+	{
+		{ std::lock_guard lk(g_tabMtx); g_wantTab = tab; }
+		g_wantOpen = true;
+	}
+	void Close() { g_wantOpen = false; }
+	bool IsOpen() { return g_open || g_wantOpen; }
+	void SetMenuKey(std::uint32_t dik) { g_menuKey = dik; }
+	const Fonts& GetFonts() { return g_fonts; }
+
+	ID3D11ShaderResourceView* Texture(const std::string& rel, int* w, int* h)
+	{
+		auto it = g_tex.find(rel);
+		if (it == g_tex.end()) it = g_tex.emplace(rel, LoadPng(Root() / std::filesystem::path(rel))).first;
+		if (w) *w = it->second.w;
+		if (h) *h = it->second.h;
+		return it->second.srv;
+	}
+}
