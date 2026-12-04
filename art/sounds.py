@@ -72,6 +72,8 @@ if __name__ == '__main__':
     write('needle_0', take(x, r, 2.9, 4.3, .65)); write('needle_1', take(x, r, 2.4, 4.0, .6))
     x, r = read(os.path.join(HERE, 'sound_src', 'carriage_elevenlabs.wav'))
     write('carriage_0', take(x, r, .15, 1.45, .6)); write('carriage_1', take(x, r, 1.85, 3.65, .6))
+    x, r = read(os.path.join(HERE, 'sound_src', 'awl_elevenlabs.wav'))    # the awl's pierce (ElevenLabs): its two hits
+    write('awl_0', take(x, r, .55, .9, .7)); write('awl_1', take(x, r, 1.78, 2.0, .7))
     K = os.path.join(HERE, 'sound_src', 'kenney')
     for out, files, peak in (('place', ['bookPlace1', 'bookPlace2', 'bookPlace3'], .7), ('leather', ['handleSmallLeather', 'handleSmallLeather2'], .6),
                              ('hide', ['dropLeather'], .6), ('bookclose', ['bookClose'], .7), ('coins', ['handleCoins', 'handleCoins2'], .55),

@@ -660,7 +660,7 @@ namespace hq::print
 							const int t = bd.next;
 							bd.pushing = false; bd.hitT = g_t;
 							Scene::Hide(idHole[t], false);
-							Audio::Play({ "click_0", .5f, .9f + .2f * static_cast<float>(t) / 4 }); Audio::Take("paper_", .25f, .15f);
+							Audio::Take("awl_", .75f, .08f);   // the pierce through the sheets
 							if (++bd.next < 5) Label("Punched " + std::to_string(bd.next) + " of 5", 1);
 							else { Scene::Hide(idAwl, true); bd.phase = "sew"; bd.ndX = bd.holes[0][0] + 6; bd.ndY = TOP() + 10; bd.ndZ = bd.holes[0][1]; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn: click the glowing hole", 1); }
 							ShowMark();
