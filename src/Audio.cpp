@@ -321,7 +321,7 @@ namespace Audio
 			l.voice->SubmitSourceBuffer(&buf);
 			l.voice->Start();
 		}
-		l.vol += (a_volume - l.vol) * 0.12f;
+		l.vol = a_volume <= 0.0f ? 0.0f : l.vol + (a_volume - l.vol) * 0.12f;   // 0 is off, at once (callers ease toward 0 themselves)
 		l.voice->SetVolume(g_muted ? 0.0f : l.vol * kMaster * Level(a_name));
 		l.voice->SetFrequencyRatio(std::clamp(a_pitch, 0.25f, 2.0f));
 	}

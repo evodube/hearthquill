@@ -360,7 +360,7 @@ namespace hq::print
 			double shX = 0, shZ = 0, shA = 0, shWant = 0; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
-			double fold = 0, foldBase = 0, foldDragX = 0, pT = 0; bool coverShown = false, sent = false;
+			double fold = 0, foldBase = 0, foldDragX = 0, pT = 0; bool coverShown = false, sent = false, coverClean = false;
 		} bd;
 		const double HX = TX + 12, HZ = TZ - 14;   // the hide and the cover rig
 		double TOP() { return Y0 + 3.42; }
@@ -784,7 +784,6 @@ namespace hq::print
 					if (std::hypot(bd.bkX - bd.homeX, bd.bkZ - bd.homeZ) < 3.5) {
 						bd.bkX = bd.homeX; bd.bkY = bd.homeY; bd.bkZ = bd.homeZ; bd.phase = "fold";
 						Audio::Take("place_", .75f, .05f);
-						DrawCover(false);   // the outside shows clean leather
 						Label("Fold the leather over: drag the free side across the book", 1);
 					} else { bd.bkY = Y0 + 1.7 + .2; Label("Set it on the leather, spine to the fold line"); }
 				}
@@ -793,6 +792,7 @@ namespace hq::print
 				if (pressed && hx > HX + SP - 2) { bd.drag = true; bd.foldDragX = hx; Audio::Take("leather_", .6f, .06f); }
 				if (bd.drag && down) {
 					bd.fold = std::clamp(bd.foldBase + (bd.foldDragX - hx) / 24, 0.0, 1.0);
+					if (bd.fold >= .5 && !bd.coverClean) { bd.coverClean = true; DrawCover(false); }   // past upright its outside shows: clean leather (the paste is inside now)
 					if (bd.fold >= .97) {
 						bd.fold = 1; bd.drag = false; bd.phase = "done"; bd.pT = g_t; Label("Folded over", 1);
 						Audio::Take("leather_", .5f, .06f); After(.25, [] { Audio::Play({ "bookclose_0", .75f, 1.f }); });
