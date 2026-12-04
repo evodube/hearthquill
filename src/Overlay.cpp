@@ -165,16 +165,59 @@ namespace hq::overlay
 			}
 		}
 
+		// Other plugins hook the same call to see keys (Hearthsworn, Hearthshop and others): whoever hooks last is called
+		// first, so a hotkey mod hooked after us saw keys typed into the book and popped its own menu up. On every open
+		// the hook is checked and, if someone wrapped it since, wrapped again so we're outermost; an older copy of us
+		// further down the chain just passes events on.
+		thread_local int t_depth = 0;
+		std::uintptr_t g_hookAt = 0, g_hookDest = 0;
+		std::uintptr_t CallDest(std::uintptr_t at) { return at + 5 + *reinterpret_cast<const std::int32_t*>(at + 1); }
+		void DispatchHook(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev);
+		std::vector<DispatchFn> g_inner;   // what each copy of the hook calls next, newest last
+		template <int N>
+		void DispatchN(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev);
+		void Outermost();
+
 		void DispatchHook(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
 		{
+			if (t_depth > 0) { g_dispatch(a_src, a_ev); return; }   // (not reached: see DispatchN)
+			++t_depth;
 			HandleInput(a_ev);
 			if (g_open || g_wantOpen) {   // the game (and other mods' hotkeys) get nothing while the menu is open
 				static RE::InputEvent* s_none[1] = { nullptr };
 				s_none[0] = nullptr;
 				g_dispatch(a_src, s_none);
+				--t_depth;
 				return;
 			}
 			g_dispatch(a_src, a_ev);
+			--t_depth;
+		}
+		// each re-hook gets its own entry, calling on to whatever it wrapped; only the outermost one handles input
+		template <int N>
+		void DispatchN(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
+		{
+			const DispatchFn next = g_inner[N];
+			if (t_depth > 0) { next(a_src, a_ev); return; }
+			++t_depth;
+			HandleInput(a_ev);
+			if (g_open || g_wantOpen) {
+				static RE::InputEvent* s_none[1] = { nullptr };
+				s_none[0] = nullptr;
+				next(a_src, s_none);
+			} else next(a_src, a_ev);
+			--t_depth;
+		}
+		using Entry = void (*)(RE::BSTEventSource<RE::InputEvent*>*, RE::InputEvent* const*);
+		constexpr Entry kEntries[8] = { &DispatchN<0>, &DispatchN<1>, &DispatchN<2>, &DispatchN<3>, &DispatchN<4>, &DispatchN<5>, &DispatchN<6>, &DispatchN<7> };
+		void Outermost()
+		{
+			if (!g_hookAt || CallDest(g_hookAt) == g_hookDest || g_inner.size() >= 8) return;
+			const auto n = g_inner.size();
+			g_inner.push_back(nullptr);
+			g_inner[n] = reinterpret_cast<DispatchFn>(SKSE::GetTrampoline().write_call<5>(g_hookAt, kEntries[n]));
+			g_hookDest = CallDest(g_hookAt);
+			logger::info("input hook: another plugin had wrapped it since; wrapped again (copy {}) so the menu sees keys first", n + 1);
 		}
 
 		bool InstallInputHook()
@@ -185,8 +228,10 @@ namespace hq::overlay
 				logger::error("input hook: no call where expected; the menu can't take input");
 				return false;
 			}
-			SKSE::AllocTrampoline(32);
+			SKSE::AllocTrampoline(32 + 8 * 16);
 			g_dispatch = reinterpret_cast<DispatchFn>(SKSE::GetTrampoline().write_call<5>(target.address(), &DispatchHook));
+			g_hookAt = target.address(); g_hookDest = CallDest(g_hookAt);
+			g_inner.reserve(8);
 			return g_dispatch != nullptr;
 		}
 
@@ -227,6 +272,7 @@ namespace hq::overlay
 		// ---------------------------------------------------------------- open / close
 		void ApplyOpen(bool a_open)
 		{
+			if (a_open) Outermost();
 			if (g_open == a_open) return;
 			g_open = a_open;
 			g_wantOpen = a_open;
