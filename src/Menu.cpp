@@ -109,6 +109,7 @@ namespace hq::menu
 		}
 		double SaleFactorOf(const std::string& title) { return SaleFactor(S["sold"].value(title, 0), Level()); }
 
+		constexpr std::size_t kMaxTitle = 25;
 		bool InputStr(const char* id, std::string& s, ImGuiInputTextFlags fl = 0, ImVec2 size = { 0, 0 }, bool multi = false)
 		{
 			auto cb = [](ImGuiInputTextCallbackData* d) -> int {
@@ -188,7 +189,13 @@ namespace hq::menu
 		{
 			std::string title = S.value("title", ""), author = S.value("author", "");
 			ImGui::BeginChild("desk", { 0, 0 }, true);
-			ImGui::SetNextItemWidth(420); if (InputStr("Title", title)) S["title"] = title;
+			ImGui::SetNextItemWidth(420);
+			if (InputStr("Title", title)) {   // titles are at most 25 characters (counted as letters, not bytes)
+				std::size_t i = 0, n = 0;
+				while (i < title.size() && n < kMaxTitle) { i += (static_cast<unsigned char>(title[i]) & 0xC0) == 0xC0 ? ((static_cast<unsigned char>(title[i]) & 0xF0) == 0xF0 ? 4 : (static_cast<unsigned char>(title[i]) & 0xE0) == 0xE0 ? 3 : 2) : 1; ++n; }
+				title.resize(std::min(i, title.size()));
+				S["title"] = title;
+			}
 			ImGui::SameLine(0, 30);
 			ImGui::SetNextItemWidth(300); if (InputStr("Author", author)) S["author"] = author;
 			// the meter: characters of the 40,000 a book can hold, and words
