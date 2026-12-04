@@ -5,6 +5,8 @@
   paper_0..3   the sheet: keweldog, "rustling paper", freesound.org/s/181774 (CC0)
   snip_0..4    the scissors biting through the leather, snip_end the last cut: generated with ElevenLabs (Dan's account)
   loop_glue    the brush spreading paste, made to loop: generated with ElevenLabs (Dan's account)
+  loop_roller  the ink roller rolled over the type, made to loop; needle_0..1 each stitch pulled through;
+  carriage_0..1 the bed run in and out under the platen: generated with ElevenLabs (Dan's account)
   from Kenney's RPG Audio (kenney.nl, CC0), in sound_src/kenney:
     place_0..2   the book block set on the cover (bookPlace)      leather_0..1  folding the cover over (handleSmallLeather)
     hide_0       the hide laid out to cut (dropLeather)           bookclose_0   the bound book done (bookClose)
@@ -61,6 +63,15 @@ if __name__ == '__main__':
     xf = int(.25 * 48000)                       # seamless: the tail crossfaded into the head
     y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
     write('loop_glue', y)
+    x, r = read(os.path.join(HERE, 'sound_src', 'roller_elevenlabs.wav'))
+    y = take(x, r, 1.3, 10.6, .65)
+    xf = int(.3 * 48000)
+    y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
+    write('loop_roller', y)
+    x, r = read(os.path.join(HERE, 'sound_src', 'needle_elevenlabs.wav'))
+    write('needle_0', take(x, r, 2.9, 4.3, .65)); write('needle_1', take(x, r, 2.4, 4.0, .6))
+    x, r = read(os.path.join(HERE, 'sound_src', 'carriage_elevenlabs.wav'))
+    write('carriage_0', take(x, r, .15, 1.45, .6)); write('carriage_1', take(x, r, 1.85, 3.65, .6))
     K = os.path.join(HERE, 'sound_src', 'kenney')
     for out, files, peak in (('place', ['bookPlace1', 'bookPlace2', 'bookPlace3'], .7), ('leather', ['handleSmallLeather', 'handleSmallLeather2'], .6),
                              ('hide', ['dropLeather'], .6), ('bookclose', ['bookClose'], .7), ('coins', ['handleCoins', 'handleCoins2'], .55),

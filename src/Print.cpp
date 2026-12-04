@@ -175,7 +175,7 @@ namespace hq::print
 		void StartStep(int i);
 
 		// ================================================================ 1. ink the type (P3.ink)
-		struct Ink { bool drag = false; double dx = 0, dz = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + RR + 5; } ink;
+		struct Ink { bool drag = false; double dx = 0, dz = 0, moved = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + RR + 5; } ink;
 		double FormeX() { return BEDX + carX; }
 		// the roller turns to the way it's pushed (its axle across the stroke, either way round), rolls as far as it goes
 		// and inks the band under its length
@@ -230,6 +230,7 @@ namespace hq::print
 		}
 		void InkDone()
 		{
+			Audio::SetLoop("loop_roller", 0.f);
 			if (ink.done) return;
 			ink.done = true;
 			{ std::lock_guard lk(g_hudMtx); g_hud.showDone = false; }
@@ -239,7 +240,7 @@ namespace hq::print
 			After(.9, [] { Label(""); });
 			NextStep(s.score);
 		}
-		void InkFrame(bool down, bool pressed, bool released)
+		void InkFrame(double dt, bool down, bool pressed, bool released)
 		{
 			const auto s = ScoreInk();
 			char b[96]; std::snprintf(b, sizeof b, "Even coverage %d%%%s", (int)std::round(s.even * 100), s.heavy ? (" \xC2\xB7 " + std::to_string(s.heavy) + " over-inked").c_str() : "");
@@ -251,10 +252,16 @@ namespace hq::print
 			if (hit) {
 				hz = std::clamp(hz, -19.0, 19.0);
 				if (pressed) { ink.drag = true; ink.dx = hx; ink.dz = hz; }
-				if (ink.drag && down) { Roll(ink.dx, ink.dz, hx, hz); ink.dx = hx; ink.dz = hz; if (g_t - g_formeDrawn > .08) { DrawForme(false); g_formeDrawn = g_t; } }
+				if (ink.drag && down) { ink.moved += std::hypot(hx - ink.dx, hz - ink.dz); Roll(ink.dx, ink.dz, hx, hz); ink.dx = hx; ink.dz = hz; if (g_t - g_formeDrawn > .08) { DrawForme(false); g_formeDrawn = g_t; } }
 				ink.rx = hx; ink.rz = hz; ink.ry = ink.drag ? YR : YR + 5;
 			}
 			if (released) { ink.drag = false; DrawForme(false); }
+			{   // the roller's sound: as loud as it's rolling fast
+				static double s_v = 0;
+				const double sp = dt > 0 ? ink.moved / dt : 0; ink.moved = 0;
+				s_v += ((ink.drag && down ? std::min(1.0, sp / 40.0) : 0.0) - s_v) * std::min(1.0, dt * 10);
+				Audio::SetLoop("loop_roller", static_cast<float>(s_v) * .9f, .9f + .2f * static_cast<float>(s_v));
+			}
 			Scene::Place(idRoller, L(ink.rx, ink.ry, ink.rz), RotY3(rollA));
 			Scene::Place(idDrum, L(ink.rx, ink.ry, ink.rz), RotY3(rollA) * RotX(drumA));
 		}
@@ -282,7 +289,7 @@ namespace hq::print
 				After(.6, [d] {
 					Label(""); View("pull");
 					Audio::Play({ "creak_0", .35f, 1.25f });   // the frisket and tympan's hinges
-					TweenTo(frisketA, DEG(-134), .7, [d] { Audio::Play({ "latch_0", .45f, 1.1f }); TweenTo(tympanA, DEG(-136), .9, [d] { Audio::Play({ "latch_0", .5f, .9f }); bedTarget = -BEDX; After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
+					TweenTo(frisketA, DEG(-134), .7, [d] { Audio::Play({ "latch_0", .45f, 1.1f }); TweenTo(tympanA, DEG(-136), .9, [d] { Audio::Play({ "latch_0", .5f, .9f }); bedTarget = -BEDX; Audio::Play({ "carriage_0", .6f, 1.f }); After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
 				});
 			}
 		}
@@ -309,7 +316,7 @@ namespace hq::print
 				if (pl.pull == 0) { pl.pull = 1; pl.doneV = -1; pl.ready = false; Label("Second pull"); After(.5, [] { pl.ready = true; }); return; }
 				NoMeter();
 				double avg = 0; for (double s : pl.scores) avg += s; avg /= pl.scores.size();
-				Label(""); bedTarget = 0; View("ink");
+				Label(""); bedTarget = 0; View("ink"); Audio::Play({ "carriage_1", .55f, 1.f });
 				// the tympan and frisket come up, the sheet is lifted off the type and turned over to show the print
 				After(1.1, [avg] { TweenTo(tympanA, 0, .9, [avg] { TweenTo(frisketA, 0, .7, [avg] {
 					sheetPrinted = true; Label("Turned over: the printed page");
@@ -343,7 +350,7 @@ namespace hq::print
 			std::vector<std::pair<double, double>> per; std::vector<char> cut;   // the chalk line's points, cut or not
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
-			bool sewing = false, sewShown = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
+			bool sewing = false, sewShown = false, sewPulled = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
 			double shX = 0, shZ = 0, shA = 0, shWant = 0; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
@@ -685,6 +692,7 @@ namespace hq::print
 						if (k < .4) { nx = hx0; nz = hz0; ny = TOP() + 8 - std::sin(k / .4 * PI / 2) * 9; }               // down through
 						else if (k < .9) { const double u = (k - .4) / .5; nx = hx0 + std::sin(u * PI) * 6; nz = hz0; ny = TOP() - 1 + u * 13; }   // round the spine, up
 						else ny = TOP() + 12;
+						if (k >= .4 && !bd.sewPulled) { bd.sewPulled = true; Audio::Take("needle_", .65f, .07f); }   // the thread drawn through
 						if (k >= .65 && !bd.sewShown) { bd.sewShown = true; if (t >= 1) Scene::Hide(idSew[t + 1], false); }   // the run from the last hole and the wrap
 						if (k >= 1.0) {
 							bd.sewing = false; ++bd.si;
@@ -702,7 +710,7 @@ namespace hq::print
 					if (bd.phase == "sew") Scene::Place(idNeedle, L(nx, ny, nz), bd.ndQ);
 					if (pressed && !bd.sewing && bd.si < 5 && HitY(TOP(), hx, hz)) {
 						if (std::hypot(hx - bd.holes[bd.si][0], hz - bd.holes[bd.si][1]) > 3) { Label("Pass the needle through the glowing hole", 2); return; }
-						bd.sewing = true; bd.sewShown = false; bd.sewT = g_t; bd.sewHole = bd.si;
+						bd.sewing = true; bd.sewShown = false; bd.sewPulled = false; bd.sewT = g_t; bd.sewHole = bd.si;
 					}
 				}
 				return;
@@ -1422,12 +1430,12 @@ namespace Grind
 			PlacePress(dt);
 			return;
 		}
-		if (g_confirm) { PlacePress(dt); return; }   // Esc asked: everything waits
+		if (g_confirm) { Audio::SetLoop("loop_roller", 0.f); Audio::SetLoop("loop_glue", 0.f); PlacePress(dt); return; }   // Esc asked: everything waits
 		static bool s_was = false;
 		In in; { std::lock_guard lk(g_inMtx); in = g_in; }
 		const bool pressed = in.down && !s_was, released = !in.down && s_was;
 		s_was = in.down;
-		if (g_step == 0) { if (g_doneClicked.exchange(false)) InkDone(); else if (!ink.done) InkFrame(in.down, pressed, released); }
+		if (g_step == 0) { if (g_doneClicked.exchange(false)) InkDone(); else if (!ink.done) InkFrame(dt, in.down, pressed, released); else Audio::SetLoop("loop_roller", 0.f); }
 		else if (g_step == 1) PaperFrame(dt, in.down, pressed, released);
 		else if (g_step == 2) PullFrame(dt, in.x, in.down, pressed, released);
 		else BindFrame(dt, in.y, in.down, pressed, released);
