@@ -11,6 +11,8 @@ namespace hq::overlay
 	void Close();                      // any thread
 	bool IsOpen();
 	void SetMenuKey(std::uint32_t dik);
+	void SetLab(bool on);                     // the print run's scene up (src/lab) or gone
+	void BackSize(float& w, float& h);        // the back buffer's size
 
 	struct Fonts { ImFont* ui = nullptr; ImFont* uiBig = nullptr; ImFont* head = nullptr; ImFont* headBig = nullptr; ImFont* book = nullptr; ImFont* bookItalic = nullptr; };
 	const Fonts& GetFonts();

@@ -115,6 +115,38 @@ def layout():
     json.dump(L, open(os.path.join(HERE, 'binding_layout.json'), 'w'), indent=1)
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and 'lab' not in sys.argv:
     textures(); book_block(); hide(); cover(); layout()
     for f in ('HQ_BookBlock.nif', 'HQ_Hide.nif', 'HQ_Cover.nif'): print(f, os.path.getsize(os.path.join(MESH, f)))
+
+
+def lab():
+    """One NIF per piece for the print run's scene (meshes\\Hearthquill\\Lab): the block, each mark / hole / stitch group,
+    the hide, each cover panel (clean and pasted)."""
+    lab_dir = os.path.join(MESH, 'Lab'); os.makedirs(lab_dir, exist_ok=True)
+    def one(name, parts, mat, flip=True, uvmap=None, alpha=False):
+        o = Out(); root = o.nif.add('BSFadeNode'); bsx = o.nif.bsx(0); kids = []
+        if parts: o.shape(kids, name + ':' + mat, parts, mat, flip_v=flip, uvmap=uvmap, alpha=o.nif.alpha() if alpha else -1)
+        o.nif.node(root, name, kids, extra=[bsx])
+        open(os.path.join(lab_dir, name + '.nif'), 'wb').write(o.nif.bytes())
+    blk = D['block']['block']
+    o = Out(); root = o.nif.add('BSFadeNode'); bsx = o.nif.bsx(0); kids = []
+    o.shape(kids, 'Block:top', [g for g in blk if g['mi'] in (2, 3)], 'papertop')
+    o.shape(kids, 'Block:edges', [g for g in blk if g['mi'] not in (2, 3)], 'pageedges')
+    o.nif.node(root, 'Block', kids, extra=[bsx]); open(os.path.join(lab_dir, 'Block.nif'), 'wb').write(o.nif.bytes())
+    st = D['stitches']
+    for k in range(5):
+        one(f'Mark{k + 1}', st[k], 'gold', flip=False)
+        one(f'Hole{k + 1}', st[5 + k], 'hole', flip=False)
+    sew = {2: st[10:13], 3: st[13:16], 4: st[16:19], 5: st[19:25]}
+    for k, objs in sew.items(): one(f'Sew{k}', [m for obj in objs for m in obj], 'string', flip=False)
+    one('Hide', D['hide']['hide'], 'hide', alpha=True)
+    OX, SP = 21.75, 2.0
+    panel = lambda x0, x1: (lambda U: np.c_[U[:, 0] * (x1 - x0) / (2 * OX) + (x0 + OX) / (2 * OX), U[:, 1]])
+    for nm, key, rng in (('Back', 'back', (-OX, -SP)), ('Spine', 'spine', (-SP, SP)), ('Front', 'front', (SP, OX))):
+        one('Cover' + nm, D['rig'][key], 'cover', uvmap=panel(*rng))
+        one('Cover' + nm + 'Pasted', D['rig'][key], 'pasted', uvmap=panel(*rng))
+
+
+if __name__ == '__main__' and 'lab' in sys.argv:
+    lab(); print(sorted(os.listdir(os.path.join(MESH, 'Lab'))))

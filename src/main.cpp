@@ -2,6 +2,8 @@
 #include "BookText.h"
 #include "Serialization.h"
 #include "Overlay.h"
+#include "lab/Render3D.h"
+#include "lab/Scene.h"
 
 namespace
 {
@@ -49,6 +51,8 @@ namespace
 			hq::booktext::Install();
 			hq::overlay::SetMenuKey(g_menuKey);
 			hq::overlay::Install();   // the menu (ImGui over the game; the menu key opens and closes it)
+			Scene::Register();        // the print run's scene (its menu pauses the game)
+			Render3D::Prewarm();      // its shaders, compiled in the background
 			RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink(Activate::Get());
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:

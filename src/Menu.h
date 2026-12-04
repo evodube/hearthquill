@@ -6,4 +6,5 @@ namespace hq::menu
 	void OnOpen(std::string_view tab);   // render thread
 	void OnClose();
 	bool Draw();                         // render thread, every frame while open; false = close
+	void ShowResult(const std::string& r);   // a print run's result, shown on the Print tab (as the preview's step title)
 }

@@ -8,3 +8,5 @@
 - Fonts in the menu (Data/SKSE/Plugins/Hearthquill/Fonts): Barlow Condensed, Cinzel and IM Fell English, each under the
   SIL Open Font License (OFL-*.txt beside them).
 - Menu: Dear ImGui (MIT), drawn over the game as in Hearthsworn's classic ledger.
+- The print run's 3D scene (src/lab: Scene, Render3D, Math) is Hearthedging's renderer (from Hearthcooking), GPL-3.0;
+  Hearthquill is GPL-3.0 too (LICENSE.txt).

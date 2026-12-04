@@ -149,7 +149,7 @@ The plan keeps the mod light on requirements (SKSE only, unlike Dynamic Book Fra
 - [x] Writing desk: native WYSIWYG editor (src/Editor.cpp); markup identical to the preview's load()/serialize() on 15/15 test cases (tests/markup_test.py)
 - [x] Preview tab and Read: src/Reader.cpp, the spread drawn from Book.cpp's layout, half-page fold turn (old page folds to the spine, new one unfolds), pager, Page box
 - Native pagination matches the browser's page count on 12 of 13 test books (tests/pages_test.py); the other is one page off
-- [ ] Port the print minigame to the world press: PressRig + the binding pieces + the preview's step scoring (ink coverage, paper snap, pull, binding). The menu already hands the run over (ui {run:{book,n}}); finish it by updating the page state as the preview's finish() does
+- [x] Print run: src/Print.cpp, the preview's four steps (ink, paper, two pulls, binding) in a scene of its own over the paused game (src/lab: Hearthedging's renderer), with lab meshes per part (art/build.py lab, art/binding.py lab), the preview's camera views, mouse-on-plane hits (Scene::Unproject) and scoring; finish() updates stock and materials; Esc stops a run with nothing used
 - [x] Cover recolours: 45 NIF copies + dyed DDS (art/covers.py, matches the preview's dyeTex pixel for pixel)
 - [x] Binding pieces as NIFs: HQ_BookBlock (mark/hole/sewing nodes), HQ_Hide, HQ_Cover (hinged); layout in art/binding_layout.json
 - [ ] In game the paste shows clean -> pasted in one swap (the preview paints it on as you brush); the cut edge likewise

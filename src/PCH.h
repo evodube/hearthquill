@@ -4,8 +4,23 @@
 #include <spdlog/sinks/basic_file_sink.h>
 
 #include <Windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <set>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <array>
 #include <cmath>
 #include <cstdint>

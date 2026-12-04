@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "Reader.h"
 #include "Overlay.h"
+#include "Print.h"
 #include "Rules.h"
 #include "Sync.h"
 
@@ -47,6 +48,8 @@ namespace hq::menu
 		int         P_book = 0, P_n = 5; // the preview's P
 		std::string g_pWarn, g_pressWarn;
 		bool        g_close = false;
+		std::mutex  g_resMtx;
+		std::string g_result;             // the last print run (title line, then the scores)
 		editor::Editor g_ed;              // the manuscript on the desk
 		reader::View   g_prev, g_read;    // the Preview tab; a bound book opened with Read
 		bool           g_reading = false;
@@ -486,9 +489,11 @@ namespace hq::menu
 			ImGui::TextColored(DIM, "%s", note);
 			const bool longEnough = VisibleLength(b.value("text", "")) >= kMinChars;
 			if (Btn("Start printing", true, ok && longEnough)) {
-				// a print run happens on the real press in the world (the next piece of the in-game build)
+				// the run at the press, in its own scene (Print.cpp); the menu comes back with its result
 				g_close = true;
-				SKSE::GetTaskInterface()->AddTask([] { RE::DebugNotification("Printing on the press in the world isn't in this build yet."); });
+				{ std::lock_guard lk(g_resMtx); g_result.clear(); }
+				Save(); g_have = false;   // the state is the run's now; the menu reloads it when the run is over
+				SKSE::GetTaskInterface()->AddTask([book = P_book, n = P_n, pages] { print::Start(book, n, pages); });
 			}
 			const std::string warn = !longEnough ? "A book needs at least " + std::to_string(kMinChars) + " characters before it's worth printing."
 			                         : ok ? g_pWarn : "You need more materials. Buy what's missing above (at vanilla item value).";
@@ -496,13 +501,22 @@ namespace hq::menu
 			ImGui::EndChild();
 			ImGui::SameLine();
 			ImGui::BeginChild("pressInfo", { 0, 0 }, true);
-			Heading("The press is ready");
-			ImGui::TextWrapped("Pick a book and how many copies, then start printing at the press.");
+			std::string res; { std::lock_guard lk(g_resMtx); res = g_result; }
+			if (!res.empty()) {   // the run's result, as the preview's step title and hint
+				const auto nl = res.find('\n');
+				Heading(res.substr(0, nl).c_str());
+				if (nl != std::string::npos) ImGui::TextWrapped("%s", res.c_str() + nl + 1);
+			} else {
+				Heading("The press is ready");
+				ImGui::TextWrapped("Pick a book and how many copies, then start printing at the press.");
+			}
 			ImGui::Spacing();
 			ImGui::TextColored(DIM, "Press model: \"Colonial Printing Press\" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim.");
 			ImGui::EndChild();
 		}
 	}
+
+	void ShowResult(const std::string& r) { std::lock_guard lk(g_resMtx); g_result = r; }
 
 	void OnOpen(std::string_view tab)
 	{

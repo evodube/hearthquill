@@ -5,6 +5,9 @@
 
 #include "Book.h"
 #include "Menu.h"
+#include "Print.h"
+#include "lab/Overlay.h"
+#include "lab/Render3D.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -30,6 +33,7 @@ namespace hq::overlay
 		std::vector<InputMsg> g_input;
 
 		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
+		std::atomic<bool>          g_lab{ false };   // the print run's scene is up: its view under the interface
 		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
 		std::mutex                 g_tabMtx;
 		std::string                g_wantTab = "desk";
@@ -40,6 +44,7 @@ namespace hq::overlay
 		HWND                 g_hwnd = nullptr;
 		bool                 g_ready = false, g_failed = false, g_centerMouse = true;
 		float                g_mouseX = 0, g_mouseY = 0;
+		std::atomic<float>   g_backW{ 1920 }, g_backH{ 1080 };
 		std::chrono::steady_clock::time_point g_lastFrame{};
 		Fonts g_fonts;
 
@@ -133,7 +138,7 @@ namespace hq::overlay
 				const bool keyboard = e->GetDevice() == RE::INPUT_DEVICE::kKeyboard;
 				if (keyboard) {
 					const bool typing = g_open && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
-					if (down && code == g_menuKey && !typing) {   // the menu key opens and closes the menu
+					if (down && code == g_menuKey && !typing && !g_lab) {   // the menu key opens and closes the menu
 						if (g_open || g_wantOpen) Close();
 						else if (!GameMenuBlocks()) Open("desk");
 						continue;
@@ -232,18 +237,20 @@ namespace hq::overlay
 				static_cast<std::uint32_t>(UEFlag::kFighting) | static_cast<std::uint32_t>(UEFlag::kJumping) |
 				static_cast<std::uint32_t>(UEFlag::kSneaking) | static_cast<std::uint32_t>(UEFlag::kWheelZoom) |
 				static_cast<std::uint32_t>(UEFlag::kPOVSwitch));
-			if (auto* cm = RE::ControlMap::GetSingleton()) cm->ToggleControls(blocked, !a_open);
+			if (auto* cm = RE::ControlMap::GetSingleton()) cm->ToggleControls(blocked, !a_open, false);
 			// paused like the game's own menus (one pause of ours at most, given back on close)
 			static std::atomic<bool> s_paused{ false };
 			if (a_open && !s_paused.exchange(true))
 				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton()) ++ui->numPausesGame; });
 			else if (!a_open && s_paused.exchange(false))
 				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton(); ui && ui->numPausesGame > 0) --ui->numPausesGame; });
-			if (a_open) {
-				std::string tab;
-				{ std::lock_guard lk(g_tabMtx); tab = g_wantTab; }
-				menu::OnOpen(tab);
-			} else menu::OnClose();
+			if (!g_lab) {
+				if (a_open) {
+					std::string tab;
+					{ std::lock_guard lk(g_tabMtx); tab = g_wantTab; }
+					menu::OnOpen(tab);
+				} else menu::OnClose();
+			}
 			logger::info("menu {}", a_open ? "opened" : "closed");
 		}
 
@@ -366,6 +373,11 @@ namespace hq::overlay
 			}
 			if (sc != g_sc) return;
 			if (g_wantOpen != g_open) ApplyOpen(g_wantOpen);
+			{   // the run's scene went away with the window still up: the menu comes back, reloaded (its result in)
+				static bool s_wasLab = false;
+				if (s_wasLab && !g_lab && g_open) { std::string tab; { std::lock_guard lk(g_tabMtx); tab = g_wantTab; } menu::OnOpen(tab); }
+				s_wasLab = g_lab;
+			}
 			if (!g_open || g_failed) {
 				std::lock_guard lk(g_inputMtx);
 				g_input.clear();
@@ -382,6 +394,7 @@ namespace hq::overlay
 			back->GetDesc(&bd);
 			auto& io = ImGui::GetIO();
 			io.DisplaySize = { static_cast<float>(bd.Width), static_cast<float>(bd.Height) };
+			g_backW = io.DisplaySize.x; g_backH = io.DisplaySize.y;
 			const auto now = std::chrono::steady_clock::now();
 			io.DeltaTime = g_lastFrame.time_since_epoch().count() ? std::clamp(std::chrono::duration<float>(now - g_lastFrame).count(), .001f, .5f) : 1 / 60.f;
 			g_lastFrame = now;
@@ -392,9 +405,13 @@ namespace hq::overlay
 			}
 			DrainInput();
 			io.MouseDrawCursor = true;
+			if (g_lab) Render3D::Draw(sc, g_dev, g_ctx);   // the print run's scene, under the interface
 			ImGui_ImplDX11_NewFrame();
 			ImGui::NewFrame();
-			if (!menu::Draw()) g_wantOpen = false;   // closed from inside (Esc / the close button)
+			if (g_lab) {
+				print::Input(io.MousePos.x, io.MousePos.y, io.MouseDown[0] && !io.WantCaptureMouse);
+				print::DrawHud();
+			} else if (!menu::Draw()) g_wantOpen = false;   // closed from inside (Esc / the close button)
 			ImGui::Render();
 			ID3D11RenderTargetView* rtv = nullptr;
 			if (SUCCEEDED(g_dev->CreateRenderTargetView(back, nullptr, &rtv))) {
@@ -417,7 +434,7 @@ namespace hq::overlay
 		bool InstallPresentHook()
 		{
 			auto* r = RE::BSGraphics::Renderer::GetSingleton();
-			auto* sc = r ? r->data.renderWindows[0].swapChain : nullptr;
+			auto* sc = r ? reinterpret_cast<IDXGISwapChain*>(r->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
 			if (!sc) return false;
 			auto** vt = *reinterpret_cast<void***>(sc);
 			DWORD   old = 0;
@@ -427,6 +444,18 @@ namespace hq::overlay
 			::VirtualProtect(&vt[8], sizeof(void*), old, &old);
 			return true;
 		}
+	}
+
+	void SetLab(bool on)
+	{
+		g_lab = on;
+		g_wantOpen = on;
+		if (!on) { std::lock_guard lk(g_inputMtx); g_input.clear(); }
+	}
+
+	void BackSize(float& w, float& h)
+	{
+		w = g_backW; h = g_backH;   // as the last frame had it
 	}
 
 	bool Install()
@@ -453,5 +482,18 @@ namespace hq::overlay
 		if (w) *w = it->second.w;
 		if (h) *h = it->second.h;
 		return it->second.srv;
+	}
+}
+
+// The calls the shared scene (src/lab) makes on its mod's overlay
+namespace Overlay
+{
+	void SetOpen(bool a_open) { hq::overlay::SetLab(a_open); }
+	void ScreenSize(float& a_w, float& a_h) { hq::overlay::BackSize(a_w, a_h); }
+	void OnMenuDisplay() {}   // Hearthquill draws in Present
+	int  SehFilter(EXCEPTION_POINTERS* a_info, const char* a_where)
+	{
+		logger::error("crash caught in {} (code {:#x}): the print run stops", a_where ? a_where : "?", a_info && a_info->ExceptionRecord ? a_info->ExceptionRecord->ExceptionCode : 0);
+		return EXCEPTION_EXECUTE_HANDLER;
 	}
 }

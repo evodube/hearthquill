@@ -182,7 +182,7 @@ def build_tool(name, parts, fname):
     nif.node(root, name, rootkids, extra=[bsx])
     open(os.path.join(MESH, fname), 'wb').write(nif.bytes())
 
-if __name__ == '__main__':
+if __name__ == '__main__' and 'lab' not in sys.argv:
     make_textures()
     build_press()
     tools = json.load(open(os.path.join(HERE, 'tools.json')))
@@ -192,3 +192,61 @@ if __name__ == '__main__':
     build_tool('HQ_Needle', tools['needle'], 'HQ_Needle.nif')
     for d in (MESH, TEXD):
         for f in sorted(os.listdir(d)): print(os.path.relpath(os.path.join(d, f), OUT), os.path.getsize(os.path.join(d, f)))
+
+
+# ---------------------------------------------------------------- lab parts: one NIF per moving part, at its own pivot
+# The print run draws the press in a scene of its own (src/lab, the Hearth series' renderer), part by part, as the
+# preview does: meshes\Hearthquill\Lab\*.nif
+LAB = os.path.join(MESH, 'Lab')
+
+def lab_nif(name, shapes):
+    """shapes: [(name, pos, uv, nrm, col, tris, mat, alpha)]"""
+    os.makedirs(LAB, exist_ok=True)
+    nif = Nif(); cache = {}; root = nif.add('BSFadeNode'); bsx = nif.bsx(0); kids = []
+    for nm, pos, uv, nrm, col, tris, mat, alpha in shapes:
+        add_shape(nif, kids, nm, pos, uv, nrm, col, tris, shader(nif, mat, cache), alpha=nif.alpha() if alpha else -1) if alpha else \
+            add_shape(nif, kids, nm, pos, uv, nrm, col, tris, shader(nif, mat, cache))
+    nif.node(root, name, kids, extra=[bsx])
+    open(os.path.join(LAB, name + '.nif'), 'wb').write(nif.bytes())
+
+def build_lab():
+    pj = json.load(open(os.path.join(ASSETS, 'press.json')))
+    for part, mats in pj['parts'].items():
+        sh = []
+        for p in mats:
+            mat = 'wood' if p['mat'] == 'paper' else p['mat']
+            sh.append((f'{part}:{mat}', np.array(p['p']).reshape(-1, 3), np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), bake_colour(p, mat), p['i'], mat, False))
+        lab_nif('Press' + part, sh)
+    pl = plane(44, 30, 0)
+    lab_nif('Forme', [('forme', *pl[:5], 'forme', False)])
+    lab_nif('Sheet', [('sheet', *pl[:5], 'sheet', False)])
+    lab_nif('SheetPrinted', [('sheet', *pl[:5], 'printed', False)])
+    fl = plane(1100, 1100, 0); fl = (fl[0], fl[1] * 5, fl[2], fl[3], fl[4])
+    lab_nif('Floor', [('floor', *fl, 'floor', False)])
+
+def add_shape(nif, kids, name, pos, uv, nrm, col, tris, sh, flags=0x0008000E, alpha=-1):
+    T, B = tangents(pos, uv, nrm, tris)
+    kids.append(nif.trishape(name, pos, uv, nrm, T, B, col, tris, sh, flags, alpha))
+
+MATS['floor'] = ('pressfloor', 'hq_flat_n', 15, .1)
+
+def build_lab_tools():
+    tools = json.load(open(os.path.join(HERE, 'tools.json')))
+    for name, key in (('Roller', 'roller'), ('Awl', 'awl'), ('Needle', 'needle'), ('Brush', 'brush')):
+        groups = {}
+        for p in tools[key]: groups.setdefault((p['node'], tool_mat(p)), []).append(p)
+        for node in ('root', 'drum'):
+            sh = []
+            for (n2, mat), ps in sorted(groups.items()):
+                if n2 != node: continue
+                pos = np.concatenate([np.array(p['p']).reshape(-1, 3) for p in ps]); nrm = np.concatenate([np.array(p['n']).reshape(-1, 3) for p in ps])
+                uv = np.concatenate([np.array(p['uv']).reshape(-1, 2) for p in ps])
+                if mat == 'drum': uv[:, 1] = 1 - uv[:, 1]
+                P, N, U, tris = weld(pos, nrm, uv)
+                sh.append((f'{name}:{mat}', P, U, N, np.ones((len(P), 4)), tris, mat, False))
+            if sh: lab_nif(name + ('Drum' if node == 'drum' else ''), sh)
+
+if __name__ == '__main__' and 'lab' in sys.argv:
+    dds(asset('pressfloor.jpg'), 'pressfloor', 'dxt1')
+    build_lab(); build_lab_tools()
+    print(sorted(os.listdir(LAB)))

@@ -119,6 +119,7 @@ jobs:
           Copy-Item -Recurse data/textures "$out/Data/textures"
           Copy-Item -Recurse data/SKSE/Plugins/Hearthquill "$out/Data/SKSE/Plugins/Hearthquill"
           Copy-Item CREDITS.md "$out/Data/SKSE/Plugins/Hearthquill-CREDITS.md"
+          Copy-Item LICENSE.txt "$out/Data/SKSE/Plugins/Hearthquill-LICENSE.txt"
           Get-ChildItem -Recurse $out | Format-Table FullName, Length
 
       - name: Publish package to dist branch

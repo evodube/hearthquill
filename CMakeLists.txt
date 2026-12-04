@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 project(Hearthquill VERSION 0.1.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# ---- CommonLibSSE-NG (git submodule, the same commit as Hearthsworn) ----
+# ---- CommonLibSSE-NG (git submodule: alandtse/CommonLibSSE-NG, the same commit as Hearthedging): one DLL for SE 1.5.97,
+# AE and 1.7.x
 set(ENABLE_SKYRIM_SE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
 set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
@@ -20,12 +21,13 @@ add_commonlibsse_plugin(${PROJECT_NAME}
     AUTHOR "evodube"
     USE_ADDRESS_LIBRARY
     SOURCES src/main.cpp src/Rules.cpp src/State.cpp src/BookPool.cpp src/BookText.cpp src/Serialization.cpp
-            src/Sync.cpp src/Game.cpp src/PressRig.cpp src/Overlay.cpp src/Menu.cpp src/Book.cpp src/Editor.cpp src/Reader.cpp)
+            src/Sync.cpp src/Game.cpp src/PressRig.cpp src/Overlay.cpp src/Menu.cpp src/Book.cpp src/Editor.cpp src/Reader.cpp src/Print.cpp
+            src/lab/Scene.cpp src/lab/Render3D.cpp)
 
-target_include_directories(${PROJECT_NAME} PRIVATE src)
+target_include_directories(${PROJECT_NAME} PRIVATE src src/lab)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(${PROJECT_NAME} PRIVATE minhook::minhook nlohmann_json::nlohmann_json imgui::imgui d3d11 dxgi windowscodecs ole32)
+target_link_libraries(${PROJECT_NAME} PRIVATE minhook::minhook nlohmann_json::nlohmann_json imgui::imgui d3d11 dxgi d3dcompiler windowscodecs ole32)
 
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /permissive- /Zc:preprocessor)
