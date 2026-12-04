@@ -1,5 +1,5 @@
 # Independent check: read the built NIFs (blocks, node tree, vertex data incl. colour) and render them in three.js
-import sys,struct,json,numpy as np,asyncio
+import sys,os,struct,json,numpy as np,asyncio
 sys.path.insert(0,'.');from hdr import header
 def load(path,offset=(0,0,0),pose=None):
     h=header(path);B=h['blocks'];S=h['strings'];out=[]
@@ -20,7 +20,7 @@ def load(path,offset=(0,0,0),pose=None):
             ne=struct.unpack_from('<I',d,4)[0];q=4+4+4*ne+4+4+12+36+4+4;nc=struct.unpack_from('<I',d,q)[0]
             for c in struct.unpack_from('<%di'%nc,d,q+4): walk(c,T2,hid)
     walk(0,np.array(offset,float),False);return out
-M='out/meshes/Hearthquill/'
+M='../data/meshes/Hearthquill/'
 scene=load(M+'HQ_Press.nif')
 scene+=load(M+'HQ_InkRoller.nif',(86.9,-40,75))+load(M+'HQ_Awl.nif',(120,-60,62))+load(M+'HQ_Needle.nif',(130,-60,64))+load(M+'HQ_PasteBrush.nif',(140,-60,58))
 pulled=load(M+'HQ_Press.nif',(0,150,0),{'HQ_Carriage':(-86.9,0,0),'HQ_Platen':(0,0,-6.98)})
@@ -34,12 +34,12 @@ for(const s of S){const g=new THREE.BufferGeometry();g.setAttribute('position',n
  sc.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:await tx(s.tex),vertexColors:true,roughness:.7,side:THREE.DoubleSide})))}
 R.render(sc,cam);window.done=1})(SCENE)</script></body></html>'''
 open('view/index.html','w').write(html.replace('SCENE',open('view/scene.json').read()))
-import shutil;shutil.copy('/home/claude/vendor/three.min.js','view/')
+import shutil;shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','tools','three.min.js') if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','tools','three.min.js')) else '/home/claude/vendor/three.min.js','view/')
 from playwright.async_api import async_playwright
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files'])
         pg=await b.new_page(viewport={'width':1200,'height':800});pg.on('pageerror',lambda e:print('ERR',e))
-        await pg.goto('file:///home/claude/nifbuild/view/index.html');await pg.wait_for_function('window.done',timeout=120000)
+        await pg.goto('file://'+os.path.abspath('view/index.html'));await pg.wait_for_function('window.done',timeout=120000)
         await pg.screenshot(path='/home/claude/nif_view.png');await b.close()
 asyncio.run(main())

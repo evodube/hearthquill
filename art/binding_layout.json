@@ -1,0 +1,23 @@
+{
+ "HQ_BookBlock": [
+  -75,
+  0,
+  55.9
+ ],
+ "HQ_Hide": [
+  -75,
+  0,
+  54.32
+ ],
+ "HQ_Cover": [
+  -75,
+  0,
+  54.4
+ ],
+ "bookOnCover": [
+  -86.25,
+  0,
+  56.1
+ ],
+ "note": "press space, Skyrim units; fold = -y rotation of HQ_CoverSpine then HQ_CoverFront"
+}

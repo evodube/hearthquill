@@ -33,11 +33,12 @@ namespace hq::pool
 
 	RE::TESObjectBOOK* Form(int slot) { return slot >= 0 && slot < rules::kPoolSize ? g_forms[slot] : nullptr; }
 
-	const Book* BookFor(const RE::TESObjectBOOK* form)
+	const LibBook* BookFor(const RE::TESObjectBOOK* form)
 	{
 		if (!form) return nullptr;
-		for (auto& b : GetState().library)
-			if (Form(b.slot) == form) return &b;
+		const auto& st = GetState();
+		for (std::size_t i = 0; i < st.slots.size() && i < st.lib.size(); ++i)
+			if (Form(st.slots[i]) == form) return &st.lib[i];
 		return nullptr;
 	}
 
@@ -50,23 +51,25 @@ namespace hq::pool
 		return buf.c_str();
 	}
 
-	void Apply(const Book& b)
+	void Apply(std::size_t i)
 	{
-		auto* f = Form(b.slot);
+		const auto& st = GetState();
+		if (i >= st.slots.size() || i >= st.lib.size()) return;
+		auto* f = Form(st.slots[i]);
 		if (!f) return;
-		f->SetFullName(b.title.c_str());
+		const auto& b = st.lib[i];
+		f->fullName = b.title.c_str();
 		f->SetModel(CoverModel(b.cover, b.dye));
-		const auto lvl = rules::LevelOf(GetState().xp);
-		f->value = static_cast<std::int32_t>(rules::BookValue(rules::VisibleLength(b.text), lvl, rules::Grade::Good));
+		f->value = static_cast<std::int32_t>(rules::BookValue(rules::VisibleLength(b.text), rules::LevelOf(st.xp), rules::Grade::Good));
 	}
 
 	void ApplyAll()
 	{
 		for (int i = 0; i < rules::kPoolSize; ++i)
 			if (g_forms[i]) {
-				g_forms[i]->SetFullName("Unbound Manuscript");
+				g_forms[i]->fullName = "Unbound Manuscript";
 				g_forms[i]->SetModel(kCovers[0]);
 			}
-		for (auto& b : GetState().library) Apply(b);
+		for (std::size_t i = 0; i < GetState().slots.size(); ++i) Apply(i);
 	}
 }

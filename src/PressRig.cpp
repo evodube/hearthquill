@@ -28,8 +28,9 @@ namespace hq::press
 		RE::NiPoint3 pos = pc->GetPosition();
 		pos.x += std::sin(yaw) * 200.f;
 		pos.y += std::cos(yaw) * 200.f;
+		ref->data.angle = { 0.f, 0.f, yaw + 3.14159265f };
 		ref->SetPosition(pos);
-		ref->SetAngle({ 0.f, 0.f, yaw + 3.14159265f });
+		ref->Update3DPosition(true);
 		return ref->GetFormID();
 	}
 

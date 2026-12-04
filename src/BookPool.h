@@ -1,6 +1,6 @@
 #pragma once
-// The fixed pool of 250 BOOK forms in Hearthquill.esp (local IDs 0x800..0x8F9). Each bound book owns one
-// form; its title, cover model and value are written onto the form when bound and again after every load.
+// The fixed pool of 250 BOOK forms in Hearthquill.esp (local IDs 0x800..0x8F9). Each bound book (the page's state.lib[i])
+// owns one form; its title, cover model and value are written onto the form when bound and again after every load.
 #include "State.h"
 
 namespace hq::pool
@@ -10,10 +10,10 @@ namespace hq::pool
 	inline constexpr RE::FormID       kPress = 0xA00;
 	inline constexpr RE::FormID       kRoller = 0xA01, kAwl = 0xA02, kNeedle = 0xA03, kBrush = 0xA04;
 
-	bool                 Init();                       // kDataLoaded
-	RE::TESObjectBOOK*   Form(int slot);
-	const Book*          BookFor(const RE::TESObjectBOOK* form);   // null if not a bound pool book
-	void                 Apply(const Book& b);         // title, cover, value onto the form
-	void                 ApplyAll();                   // after load / revert
-	const char*          CoverModel(std::uint8_t cover, std::uint8_t dye);
+	bool               Init();                                    // kDataLoaded
+	RE::TESObjectBOOK* Form(int slot);
+	const LibBook*     BookFor(const RE::TESObjectBOOK* form);    // null if not a bound pool book
+	void               Apply(std::size_t libIndex);               // title, cover, value onto its form
+	void               ApplyAll();                                // after load / revert / a reputation level
+	const char*        CoverModel(std::uint8_t cover, std::uint8_t dye);
 }

@@ -1,8 +1,10 @@
-build/
-art/view/
-art/__pycache__/
-esp/__pycache__/
-tools/__pycache__/
 *.pyc
-preview/test.html
+art/__pycache__/
+art/view/
+build/
+esp/__pycache__/
+preview/_thumbs.html
 preview/dump.html
+preview/dumpb.html
+preview/test.html
+tools/__pycache__/

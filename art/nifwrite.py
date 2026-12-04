@@ -58,7 +58,11 @@ class Nif:
         assert len(b) == 100
         return s.add('BSLightingShaderProperty', b)
 
-    def trishape(s, name, pos, uv, nrm, tan, bit, col, tris, shader, flags=0x0008000E):
+    def alpha(s, threshold=128):
+        """Alpha test (cutout), no blending: flags 0x12EC as vanilla cutouts (test on, GREATER)."""
+        return s.add('NiAlphaProperty', i32(-1) + u32(0) + i32(-1) + struct.pack('<HB', 0x12EC, threshold))
+
+    def trishape(s, name, pos, uv, nrm, tan, bit, col, tris, shader, flags=0x0008000E, alpha=-1):
         pos = np.asarray(pos, 'f4'); nv = len(pos); tris = np.asarray(tris).reshape(-1, 3); nt = len(tris)
         assert nv < 65536 and nt < 65536, (name, nv, nt)
         lo, hi = pos.min(0), pos.max(0); c = (lo + hi) / 2; r = float(np.linalg.norm(pos - c, axis=1).max())
@@ -70,7 +74,7 @@ class Nif:
         vb['t'] = T; vb['bz'] = B[:, 2]; vb['c'] = np.clip(np.round(np.asarray(col) * 255), 0, 255)
         assert vb.itemsize == 32
         data = vb.tobytes() + np.asarray(tris, '<u2').tobytes()
-        b = s.av(name, (), flags, (0, 0, 0), -1) + f32(*c, r) + i32(-1, shader, -1)
+        b = s.av(name, (), flags, (0, 0, 0), -1) + f32(*c, r) + i32(-1, shader, alpha)
         b += struct.pack('<QHHI', VDESC, nt, nv, len(data)) + data + u32(0)
         return s.add('BSTriShape', b)
 

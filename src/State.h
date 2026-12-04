@@ -1,6 +1,7 @@
 #pragma once
-// Everything the preview keeps in `state`, kept per save in the SKSE co-save (Serialization.cpp).
-// Gold and materials are the player's real gold and vanilla items, not copies.
+// Per save (SKSE co-save). The in-game menu is the preview page, and the page's own state object is kept here exactly as
+// the page saves it (`page`): drafts, library, printed stock, sales, reputation. What the page changes in it that is real
+// in the game (gold, vanilla materials, a bought press, a newly bound book) is applied by Sync.cpp.
 #include "Rules.h"
 
 #include <cstdint>
@@ -10,41 +11,30 @@
 
 namespace hq
 {
-	struct Draft
+	struct LibBook   // one entry of the page's state.lib
 	{
-		std::uint32_t id = 0;
-		std::string   title, author, text;   // text in Skyrim book markup, as the editor serialises it
-		std::uint8_t  cover = 0, dye = 0;    // COVERS / DYES indices
-	};
-
-	struct Book : Draft
-	{
-		std::uint16_t pages = 1;   // page count from the preview's paginate(), sent by the UI when binding
-		std::int16_t  slot = -1;   // pool index 0..249 (HQ_Book001..250)
-	};
-
-	struct Stack
-	{
-		std::uint32_t book = 0;
-		rules::Grade  grade = rules::Grade::Good;
-		std::int32_t  n = 0;
+		std::string   title, author, text;
+		std::uint8_t  cover = 0, dye = 0;
 	};
 
 	struct State
 	{
-		std::vector<Draft>                        drafts;
-		std::vector<Book>                         library;
-		std::vector<Stack>                        stock;     // printed copies waiting to be sold
-		std::map<std::string, rules::TitleSales>  sales;     // per title: this week / ever
-		std::int32_t                              xp = 0;    // reputation (starts at level 1)
-		bool                                      pressOwned = false;
-		RE::FormID                                pressRef = 0;
-		float                                     weekStart = 0;   // GameDaysPassed when the market week began
-		std::uint32_t                             nextId = 1;
+		std::string               page;          // the page's `state`, as JSON
+		std::vector<std::int16_t> slots;         // pool slot (0..249) of state.lib[i]
+		bool                      pressOwned = false;
+		RE::FormID                pressRef = 0;
+		float                     weekStart = 0;  // GameDaysPassed when the market week began
 
-		void Clear() { *this = State{}; }
-		Book*  FindBook(std::uint32_t id);
-		int    FreeSlot() const;
+		// derived, not saved
+		std::vector<LibBook>       lib;           // state.lib, parsed
+		std::int32_t               xp = 0;
+		std::uint32_t              gen = 1;       // bumped when a save loads: the page boots again
+		int                        pageGold = 0;  // what the page was last told it has
+		std::map<std::string, int> pageInv;
+
+		void Clear();
+		void Parse();                             // lib, xp from page
+		int  FreeSlot() const;
 	};
 
 	State& GetState();
