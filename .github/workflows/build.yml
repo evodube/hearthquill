@@ -1,10 +1,10 @@
 name: Build Hearthquill
 
-# Runs only when started by hand (Actions > Build Hearthquill > Run workflow) or on a v* tag, never on a plain push.
+# Builds on every push to main (as the other Hearth mods), or by hand (Actions > Build Hearthquill > Run workflow).
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: write   # lets the job push its logs to the ci-logs branch

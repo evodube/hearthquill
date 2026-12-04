@@ -41,6 +41,6 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
 
 ## Building
 
-`git submodule update --init` (CommonLibSSE-NG, same commit as Hearthsworn). CI runs only by hand (Actions > Build Hearthquill > Run workflow) or on a `v*` tag, and uploads a ready-to-install package.
+`git submodule update --init` (CommonLibSSE-NG, same commit as Hearthsworn). CI builds on every push to `main` (or by hand), publishes the package to the `dist` branch and its logs to `ci-logs`.
 
 Credits: see CREDITS.md. The press model credit must ship with the mod.
