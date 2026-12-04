@@ -240,12 +240,8 @@ namespace hq::overlay
 				static_cast<std::uint32_t>(UEFlag::kSneaking) | static_cast<std::uint32_t>(UEFlag::kWheelZoom) |
 				static_cast<std::uint32_t>(UEFlag::kPOVSwitch));
 			if (auto* cm = RE::ControlMap::GetSingleton()) cm->ToggleControls(blocked, !a_open, false);
-			// paused like the game's own menus (one pause of ours at most, given back on close)
-			static std::atomic<bool> s_paused{ false };
-			if (a_open && !s_paused.exchange(true))
-				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton()) ++ui->numPausesGame; });
-			else if (!a_open && s_paused.exchange(false))
-				SKSE::GetTaskInterface()->AddTask([] { if (auto* ui = RE::UI::GetSingleton(); ui && ui->numPausesGame > 0) --ui->numPausesGame; });
+			// the game goes on while you write, bind and sell (your controls are held, the world isn't): only the print run
+			// pauses it, in the scene's own menu
 			if (!g_lab) {
 				if (a_open) {
 					std::string tab;

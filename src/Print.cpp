@@ -805,6 +805,85 @@ namespace hq::print
 		}
 	}
 
+	namespace
+	{
+		float Lin(float c) { return std::pow(std::clamp(c, 0.f, 1.f), 2.2f); }
+		// The game's own light at the press, now: the sun (or moon) and the sky's ambient outdoors, the cell's ambient and
+		// directional light indoors, and the brightest of the lights round it (a candle, a hearth, a torch) as the
+		// scene's lamp, set where it really is beside the press. Falls back to soft daylight if any of it is missing.
+		void GameLight(Render3D::Frame& place)
+		{
+			float amb[3]{ .30f, .30f, .32f }, key[3]{ 1.1f, 1.05f, .98f }, dir[3]{ -.45f, -.35f, .82f };
+			auto* pc = RE::PlayerCharacter::GetSingleton();
+			RE::TESObjectREFR* at = pc;
+			if (auto st = GetState().pressRef)
+				if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(st); r && r->GetParentCell() == (pc ? pc->GetParentCell() : nullptr)) at = r;
+			RE::NiPoint3 origin{}; float ang = 0;
+			if (at) { origin = at->GetPosition(); ang = at->GetAngleZ(); }
+			auto toLocal = [&](const RE::NiPoint3& w, bool isDir) {   // the world into the press's own space (z up)
+				const float dx = isDir ? w.x : w.x - origin.x, dy = isDir ? w.y : w.y - origin.y, dz = isDir ? w.z : w.z - origin.z;
+				const float c = std::cos(ang), sn = std::sin(ang);
+				return std::array<float, 3>{ dx * c - dy * sn, dx * sn + dy * c, dz };
+			};
+			auto* cell = pc ? pc->GetParentCell() : nullptr;
+			const bool inside = cell && cell->IsInteriorCell();
+			if (inside) {
+				if (auto* l = cell->GetLighting()) {
+					for (int k = 0; k < 3; ++k) { amb[k] = Lin(l->ambient[k] / 255.f) * 1.6f; key[k] = Lin(l->directional[k] / 255.f) * 1.4f; }
+					const float xy = l->directionalXY * 3.14159265f / 180, z = l->directionalZ * 3.14159265f / 180;
+					const auto d = toLocal({ std::sin(xy) * std::cos(z), std::cos(xy) * std::cos(z), std::max(.35f, std::abs(std::sin(z))) }, true);
+					for (int k = 0; k < 3; ++k) dir[k] = d[k];
+				}
+			} else if (auto* sky = RE::Sky::GetSingleton()) {
+				const auto& a = sky->skyColor[RE::TESWeather::ColorTypes::kAmbient];
+				for (int k = 0; k < 3; ++k) amb[k] = Lin(a[k]) * 1.5f;
+				if (sky->sun && sky->sun->light) {
+					const auto& lr = sky->sun->light->GetLightRuntimeData();
+					for (int k = 0; k < 3; ++k) key[k] = Lin(lr.diffuse[k]) * 1.5f;
+					const auto& wd = sky->sun->light->GetWorldDirection();   // the way the light travels
+					const auto  d = toLocal({ -wd.x, -wd.y, std::max(.2f, -wd.z) }, true);
+					for (int k = 0; k < 3; ++k) dir[k] = d[k];
+				}
+			}
+			// never pitch black: a little of the room always shows
+			const float lum = amb[0] * .3f + amb[1] * .59f + amb[2] * .11f;
+			if (lum < .06f) for (float& v : amb) v += .06f - lum;
+			const float l = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+			for (int k = 0; k < 3; ++k) {
+				place.keyDir[k] = l > 1e-4f ? dir[k] / l : (k == 2 ? 1.f : 0.f);
+				place.keyColor[k] = key[k];
+				place.sky[k] = amb[k];
+				place.ground[k] = amb[k] * .45f;
+				place.backdrop[k] = std::pow(std::clamp(amb[k] * .5f, 0.f, 1.f), 1 / 2.2f);
+			}
+			place.backdrop[0] *= 1.08f; place.backdrop[2] *= .9f;   // (a warm room behind)
+			// the brightest light round it
+			place.lamp[3] = 0;
+			auto& ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+			if (ssn && at) {
+				float best = 0;
+				auto consider = [&](RE::BSLight* bl) {
+					if (!bl || !bl->light) return;
+					auto*       nl = bl->light.get();
+					const auto& lr = nl->GetLightRuntimeData();
+					const auto& wp = nl->world.translate;
+					const float reach = lr.radius.x, d = wp.GetDistance(origin);
+					if (reach <= 1 || d > reach * 1.2f) return;
+					const float strength = (lr.diffuse[0] * .3f + lr.diffuse[1] * .59f + lr.diffuse[2] * .11f) * lr.fade * std::pow(std::max(0.f, 1 - d / (reach * 1.2f)), 2);
+					if (strength <= best) return;
+					best = strength;
+					const auto p = toLocal(wp, false);
+					for (int k = 0; k < 3; ++k) { place.lamp[k] = p[k]; place.lampColor[k] = Lin(lr.diffuse[k]) * std::min(lr.fade, 3.f) * 1.4f; }
+					place.lamp[3] = reach * 1.2f;
+				};
+				for (auto& bl : ssn->GetRuntimeData().activeLights) consider(bl.get());
+				for (auto& bl : ssn->GetRuntimeData().activeShadowLights) consider(bl.get());
+			}
+			logger::info("print run light: {} ambient ({:.2f} {:.2f} {:.2f}), key ({:.2f} {:.2f} {:.2f}) from ({:.2f} {:.2f} {:.2f}), lamp reach {:.0f}",
+				inside ? "interior" : "exterior", amb[0], amb[1], amb[2], key[0], key[1], key[2], place.keyDir[0], place.keyDir[1], place.keyDir[2], place.lamp[3]);
+		}
+	}
+
 	// ---------------------------------------------------------------- outside
 	void Start(int book, int copies, int pages)
 	{
@@ -833,18 +912,9 @@ namespace hq::print
 		for (int k = 0; k < 5; ++k) { Scene::Hide(idMark[k], true); Scene::Hide(idHole[k], true); }
 		for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], true);
 		Scene::Place(idFloor, { 0, 0, 0 }, {});
-		// a workshop by day: soft daylight from a window to the left, a cool sky fill, a warm bounce off the floor,
-		// a dim warm room behind (no candle: it put a hot sheen on everything)
 		Render3D::Frame place;
 		place.own = true;
-		place.backdrop[0] = .15f; place.backdrop[1] = .13f; place.backdrop[2] = .11f;
-		{
-			const float d[3] = { -.45f, -.35f, .82f }; const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-			for (int k = 0; k < 3; ++k) place.keyDir[k] = d[k] / l;
-		}
-		place.keyColor[0] = 1.15f; place.keyColor[1] = 1.1f; place.keyColor[2] = 1.02f;
-		place.sky[0] = .30f; place.sky[1] = .32f; place.sky[2] = .36f; place.ground[0] = .13f; place.ground[1] = .105f; place.ground[2] = .08f;
-		place.lamp[3] = 0;
+		GameLight(place);   // the light where the press stands, as the game has it now
 		Scene::SetPlace(place);
 		Scene::SetShadowBox({ 20, 0, 60 }, 260, 160);
 		View("idle");
