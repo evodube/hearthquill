@@ -51,14 +51,9 @@ namespace hq::rules
 		return soldThisWeek < L ? 1.0 : std::max(.3, 1 - .2 * (soldThisWeek - L + 1));
 	}
 
-	// materials for a run of n copies of a book with `pages` pages (vanilla items, Skyrim.esm)
+	// materials for a run of n copies: one of each per copy (vanilla items, Skyrim.esm)
 	struct Needs { int paper, ink, charcoal, strips, leather; };
-	inline Needs NeedsFor(int pages, int n)
-	{
-		const int pg = pages * n;
-		auto ceilDiv = [](int a, int b) { return (a + b - 1) / b; };
-		return { ceilDiv(pg, 50), ceilDiv(pg, 100), 1, ceilDiv(n, 4), ceilDiv(n, 10) };
-	}
+	inline Needs NeedsFor(int /*pages*/, int n) { return { n, n, n, n, n }; }
 	struct Item { const char* key; const char* name; int value; std::uint32_t formID; };
 	inline constexpr std::array<Item, 5> kItems{ {
 		{ "paper", "Roll of Paper", 4, 0x033761 },

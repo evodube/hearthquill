@@ -789,7 +789,7 @@ const level=()=>{let l=0;LEVELS.forEach(([x],i)=>{if(state.xp>=x)l=i});return l}
 const pageCache={};
 function pagesOf(b){const k=b.title+'|'+b.text.length;if(!pageCache[k]){const t=tokenize(b.text,b.title,b.author);pageCache[k]=paginate(t).length}return pageCache[k]}
 function bookValue(b,g){return Math.round((10+.6*Math.sqrt(visible(b.text).length))*REPM[level()]*GRADE[g||'Good'])}
-function needs(b,n){const pg=pagesOf(b)*n;return{paper:Math.ceil(pg/50),ink:Math.ceil(pg/100),charcoal:1,strips:Math.ceil(n/4),leather:Math.ceil(n/10)}}
+function needs(b,n){return{paper:n,ink:n,charcoal:n,strips:n,leather:n}}  // one of each material per copy
 const matCost=nd=>ITEMS.reduce((a,it)=>a+nd[it.k]*it.val,0);
 function weekLimit(){return 3+level()}
 function saleFactor(title){const n=state.sold[title]||0,L=weekLimit();return n<L?1:Math.max(.3,1-.2*(n-L+1))}
