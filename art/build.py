@@ -350,8 +350,6 @@ def build_lab():
     lab_nif('Forme', [('forme', *pl[:5], 'forme', False)])
     lab_nif('Sheet', [('sheet', *pl[:5], 'sheet', False)])
     lab_nif('SheetPrinted', [('sheet', *pl[:5], 'printed', False)])
-    fl = plane(1100, 1100, 0); fl = (fl[0], fl[1] * 5, fl[2], fl[3], fl[4])
-    lab_nif('Floor', [('floor', *fl, 'floor', False)])
 
 def add_shape(nif, kids, name, pos, uv, nrm, col, tris, sh, flags=0x0008000E, alpha=-1):
     T, B = tangents(pos, uv, nrm, tris)

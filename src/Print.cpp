@@ -877,14 +877,74 @@ namespace hq::print
 				place.sky[k] = nightSky[k] + (daySky[k] - nightSky[k]) * day;
 				place.ground[k] = place.sky[k] * .5f;
 			}
-			const float d[3]{ -.72f, .18f, .62f }; const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);   // in through the windows
+			const float d[3]{ .12f, -.72f, .68f }; const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);   // in through the gable's windows
 			for (int k = 0; k < 3; ++k) place.keyDir[k] = d[k] / l;
 			place.backdrop[0] = .045f; place.backdrop[1] = .04f; place.backdrop[2] = .035f;
-			// the lantern over the bench: lit from dusk, a little even by day
-			const float lamp = .12f + .88f * (1 - day);
-			place.lamp[0] = -90; place.lamp[1] = 60; place.lamp[2] = 246; place.lamp[3] = 640;
+			// the hearth on the right, behind the press: its glow from dusk, a little even by day
+			const float lamp = .15f + .85f * (1 - day);
+			place.lamp[0] = 232; place.lamp[1] = -256; place.lamp[2] = 45; place.lamp[3] = 760;
 			place.lampColor[0] = 1.55f * lamp; place.lampColor[1] = 1.02f * lamp; place.lampColor[2] = .55f * lamp;
 			logger::info("print run: hour {:.1f}, daylight {:.2f}", h, day);
+		}
+	}
+
+	namespace
+	{
+		// The room, all the game's own: a farmhouse hall (the interior kit's wall sections, one with its hearth, and the
+		// end with its windowed gable) run along the y axis behind and round the press, noble bookcases down the walls and
+		// along the gable, filled with the game's books standing on their shelves. Lab space: z up, the press at the
+		// origin, the cameras on the +y side (they reach x 217, y 432), the bench at x -87.
+		Scene::Id AddProp(const char* model, V at, Q q, bool shadow = false)
+		{
+			const Scene::Id id = Scene::Add(model);
+			if (id < 0) { logger::warn("room: couldn't load {}", model); return id; }
+			Scene::Place(id, at, q);
+			auto& lk = Scene::LookOf(id); lk.occludes = false; lk.shadow = shadow;
+			return id;
+		}
+		void BuildRoom()
+		{
+			// the hall: the kit's sections are 256 long (their x), 520 wide (their y, walls at +-260); turned so their x
+			// runs along -y. The end (its gable wall's inside face at its x -128) closes the hall at y -600.
+			// The hall sits 45 to the right of the press's middle and its joints (where the kit's posts stand) fall clear of
+			// the cameras: they reach x 217 at y 432, the posts at x 265 and y 384 to 403.
+			const double yaw = -PI / 2, HX0 = 45;   // a section's x to the scene's -y, its y to the scene's x
+			AddProp("Architecture\\Farmhouse\\Interior\\FarmIntEnd02.nif", { HX0, -768, 0 }, RotZL(yaw));
+			const double secs[4] = { -256, 0, 256, 512 };
+			for (int k = 0; k < 4; ++k)
+				AddProp(k == 0 ? "Architecture\\Farmhouse\\Interior\\FarmIntWallHearth01.nif" : "Architecture\\Farmhouse\\Interior\\FarmIntWall01.nif", { HX0, secs[k], 0 }, RotZL(yaw));
+			// bookcases (NobleShelf02: 82 wide, its back at its y 18, its front facing its -y; shelves at 15.5, 61, 103.7, 146.4)
+			struct Case { double x, y, yaw; };
+			std::vector<Case> cases;
+			for (double y = -340; y <= 520; y += 86) cases.push_back({ HX0 - 208, y, PI / 2 });       // down the left wall, facing in
+			for (double y = 100; y <= 300; y += 86) cases.push_back({ HX0 + 208, y, -PI / 2 });       // the right wall, clear of the hearth and the cameras
+			for (double x = -172; x <= 172; x += 86) cases.push_back({ HX0 + x, -622, PI });           // along the gable
+			// books: the game's own, stood up with their spines out (a book lies with its spine at its -x, height along
+			// its y, 4 thick along its z: turned so its -x faces out of the case, its y up, its z along the shelf)
+			static const char* kBooks[] = { "Clutter\\Books\\BasicBook01.nif", "Clutter\\Books\\BasicBook03.nif", "Clutter\\Books\\BasicBook04.nif",
+				"Clutter\\Books\\BasicBook05.nif", "Clutter\\Books\\BasicBook06.nif", "Clutter\\Books\\BasicBook07.nif", "Clutter\\Books\\BasicBook03a.nif",
+				"Clutter\\Books\\BasicBook04a.nif", "Clutter\\Books\\BasicBook05a.nif", "Clutter\\Books\\BasicBook06a.nif", "Clutter\\Books\\BasicBook07a.nif",
+				"Clutter\\Books\\BookSkyrim.nif" };
+			const Q standUp{ .5, .5, .5, .5 };   // its x to the case's +y (into the case), its y up, its z along the shelf
+			std::mt19937 rng(1234);
+			std::uniform_real_distribution<double> u(0, 1);
+			int nBooks = 0;
+			for (const auto& c : cases) {
+				AddProp("Furniture\\Noble\\NobleShelf02.nif", { c.x, c.y, 0 }, RotZL(c.yaw));
+				const Q qc = RotZL(c.yaw);
+				for (const double shelf : { 15.5, 61.0, 103.7, 146.4 }) {
+					if (u(rng) < .12) continue;   // now and then an empty shelf
+					double sx = -32.5 + u(rng) * 4;
+					while (sx < 30) {
+						if (u(rng) < .08) { sx += 6 + u(rng) * 8; continue; }   // a gap
+						const double t = 4.1 + u(rng) * .3;
+						const V local{ sx + t / 2, 3.2 - u(rng) * 1.5, shelf + 11.75 };
+						AddProp(kBooks[static_cast<std::size_t>(u(rng) * 12) % 12], V{ c.x, c.y, 0 } + qc.Rotate(local), qc * standUp);
+						sx += t + u(rng) * .4; ++nBooks;
+					}
+				}
+			}
+			logger::info("room: {} bookcases, {} books", cases.size(), nBooks);
 		}
 	}
 
@@ -901,7 +961,7 @@ namespace hq::print
 		bedTarget = carX = tympanA = frisketA = pullP = drumA = 0; sheetShown = sheetPrinted = false;
 		Scene::Open();
 		auto add = [](const char* m) { return Scene::Add(std::string("Hearthquill\\Lab\\") + m + ".nif"); };
-		idFloor = add("Floor"); idFrame = add("PressFrame"); idScrew = add("PressScrew"); idLever = add("PressLever"); idPlaten = add("PressPlaten");
+		idFloor = -1; idFrame = add("PressFrame"); idScrew = add("PressScrew"); idLever = add("PressLever"); idPlaten = add("PressPlaten");
 		idCarriage = add("PressCarriage"); idTympan = add("PressTympan"); idFrisket = add("PressFrisket"); idForme = add("Forme");
 		idSheet = add("Sheet"); idSheetP = add("SheetPrinted"); idRoller = add("Roller"); idDrum = add("RollerDrum");
 		idAwl = add("Awl"); idNeedle = add("Needle"); idBrush = add("Brush"); idBlock = add("Block"); idHide = add("Hide");
@@ -915,30 +975,10 @@ namespace hq::print
 		for (Scene::Id id : { idSheet, idSheetP, idRoller, idDrum, idAwl, idNeedle, idBrush, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idShears, idBook }) Scene::Hide(id, true);
 		for (int k = 0; k < 5; ++k) { Scene::Hide(idMark[k], true); Scene::Hide(idHole[k], true); }
 		for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], true);
-		Scene::Place(idFloor, { 0, 0, 0 }, {});
 		Render3D::Frame place;
 		place.own = true;
 		TimeLight(place);
-		// the room: walls, shelves of books, the windows and the lantern (art/room.py)
-		{
-			const Scene::Id lib = Scene::Add("Hearthquill\\Lab\\Library.nif"), win = Scene::Add("Hearthquill\\Lab\\Windows.nif");
-			const Scene::Id lan = Scene::Add("Hearthquill\\Lab\\Lantern.nif"), gl = Scene::Add("Hearthquill\\Lab\\LanternGlass.nif");
-			for (Scene::Id id : { lib, win, lan, gl }) if (id >= 0) Scene::Place(id, { 0, 0, 0 }, {});
-			const float day = g_day;
-			if (win >= 0) {   // the sky in the windows
-				auto& lk = Scene::LookOf(win);
-				const float c[3]{ .85f * day + .02f, .9f * day + .03f, 1.f * day + .07f };
-				for (int k = 0; k < 3; ++k) lk.emissive[k] = c[k];
-				lk.shadow = false;
-			}
-			if (gl >= 0) {   // the lantern's flame through its glass
-				auto& lk = Scene::LookOf(gl);
-				const float on = .25f + .75f * (1 - day);
-				lk.emissive[0] = 1.6f * on; lk.emissive[1] = 1.05f * on; lk.emissive[2] = .5f * on;
-				lk.shadow = false;
-			}
-			for (Scene::Id id : { lib, win, lan, gl }) if (id >= 0) Scene::LookOf(id).occludes = false;
-		}
+		BuildRoom();
 		Scene::SetPlace(place);
 		Scene::SetShadowBox({ 20, 0, 60 }, 260, 160);
 		View("idle");
