@@ -4,6 +4,8 @@
 
 #include "Book.h"
 #include "BookPool.h"
+#include "Editor.h"
+#include "Reader.h"
 #include "Overlay.h"
 #include "Rules.h"
 #include "Sync.h"
@@ -30,7 +32,7 @@ namespace hq::menu
 		struct Dye { const char* name; float r, g, b; };
 		constexpr std::array<Dye, 6> DYES{ { { "Original", -1, 0, 0 }, { "Oxblood", .30f, .075f, .065f }, { "Forest", .13f, .20f, .12f },
 			{ "Midnight", .10f, .13f, .22f }, { "Ebony", .085f, .078f, .072f }, { "Saddle", .40f, .27f, .16f } } };
-		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" } };
+		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "prev", "Preview" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" } };
 
 		const ImVec4 GOLD{ .847f, .706f, .416f, 1 }, DIM{ .659f, .604f, .51f, 1 }, FINE{ .906f, .78f, .486f, 1 }, SMUDGED{ .788f, .565f, .478f, 1 };
 
@@ -45,6 +47,10 @@ namespace hq::menu
 		int         P_book = 0, P_n = 5; // the preview's P
 		std::string g_pWarn, g_pressWarn;
 		bool        g_close = false;
+		editor::Editor g_ed;              // the manuscript on the desk
+		reader::View   g_prev, g_read;    // the Preview tab; a bound book opened with Read
+		bool           g_reading = false;
+		json           g_readBook;
 
 		void Toast(std::string m) { g_toast = std::move(m); g_toastAt = ImGui::GetTime(); }
 
@@ -152,25 +158,63 @@ namespace hq::menu
 		}
 		void LeaveCurrent() { if (IsDirty() && SaveDraft(true)) Toast("Saved \"" + (S.value("title", "").empty() ? std::string("Untitled") : S.value("title", "")) + "\" to your drafts"); }
 
+		editor::Fonts EdFonts() { const auto& F = overlay::GetFonts(); return { F.book, F.bookItalic, F.ui }; }
+
 		void TabDesk()
 		{
-			std::string title = S.value("title", ""), author = S.value("author", ""), text = S.value("text", "");
+			std::string title = S.value("title", ""), author = S.value("author", "");
 			ImGui::BeginChild("desk", { 0, 0 }, true);
-			Heading("Writing desk");
 			ImGui::SetNextItemWidth(420); if (InputStr("Title", title)) S["title"] = title;
-			ImGui::SetNextItemWidth(420); if (InputStr("Author", author)) S["author"] = author;
-			const auto vis = VisibleLength(text);
-			ImGui::TextColored(vis >= kMaxChars ? SMUDGED : DIM, "%s / %s characters", Num(static_cast<long long>(vis)).c_str(), Num(kMaxChars).c_str());
-			if (InputStr("##text", text, ImGuiInputTextFlags_None, { -1, ImGui::GetContentRegionAvail().y - 60 }, true)) {
-				if (text.size() > kMaxChars + 4000) text.resize(kMaxChars + 4000);
-				S["text"] = text;
-			}
+			ImGui::SameLine(0, 30);
+			ImGui::SetNextItemWidth(300); if (InputStr("Author", author)) S["author"] = author;
+			// the meter: characters of the 40,000 a book can hold, and words
+			const std::string vis = Visible(S.value("text", ""));
+			std::size_t words = 0; bool in = false;
+			for (char c : vis) { const bool sp = c == ' ' || c == '\n' || c == '\t' || c == '\r'; if (!sp && !in) ++words; in = !sp; }
+			ImGui::TextColored(vis.size() >= kMaxChars ? SMUDGED : DIM, "%s / %s characters  ·  %s words", Num(static_cast<long long>(vis.size())).c_str(), Num(kMaxChars).c_str(), Num(static_cast<long long>(words)).c_str());
+			g_ed.Load(S.value("text", ""));
+			if (g_ed.Draw("manuscript", ImGui::GetContentRegionAvail().y - 56, EdFonts(), kMaxChars)) S["text"] = g_ed.Text();
+			if (g_ed.saveRequested) { g_ed.saveRequested = false; if (!SaveDraft(false)) Toast("Nothing to save yet."); }
 			if (Btn("Save book")) { if (!SaveDraft(false)) Toast("Nothing to save yet."); }
 			ImGui::SameLine();
 			if (Btn("New book")) { LeaveCurrent(); LoadDesk("", S.value("author", "Dragonborn"), "", json(nullptr)); Save(); }
 			ImGui::SameLine();
+			if (Btn("Preview")) g_tab = "prev";
+			ImGui::SameLine();
 			if (Btn("Bind cover", true)) g_tab = "bind";
 			ImGui::EndChild();
+		}
+
+		// the preview's Preview tab: the desk's book as it reads in game
+		void TabPreview()
+		{
+			const std::string t = S.value("title", ""), a = S.value("author", "");
+			reader::Set(g_prev, t.empty() ? "Untitled" : t, a.empty() ? "Anonymous" : a, S.value("text", ""), BookFonts());
+			ImGui::BeginChild("prev", { 0, 0 }, false);
+			ImGui::Spacing();
+			reader::Draw(g_prev, ImGui::GetContentRegionAvail().x, BookFonts(), !g_reading);
+			ImGui::EndChild();
+		}
+
+		// Read: a bound book in the reader, over the menu (openBook)
+		void DrawReader()
+		{
+			if (!g_reading) return;
+			const auto& io = ImGui::GetIO();
+			ImGui::GetForegroundDrawList();
+			ImGui::SetNextWindowPos({ 0, 0 });
+			ImGui::SetNextWindowSize(io.DisplaySize);
+			ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.04f, .03f, .02f, .92f));
+			ImGui::Begin("##reader", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+			ImGui::SetCursorPos({ io.DisplaySize.x - 150, 24 });
+			if (Btn("Close")) g_reading = false;
+			const float w = std::min(io.DisplaySize.x - 80, 1100.f);
+			ImGui::SetCursorPos({ (io.DisplaySize.x - w) / 2, std::max(70.f, (io.DisplaySize.y - book::kPageH * 1.25f - 80) / 2) });
+			ImGui::BeginGroup();
+			reader::Draw(g_read, w, BookFonts(), true);
+			ImGui::EndGroup();
+			ImGui::End();
+			ImGui::PopStyleColor();
 		}
 
 		// ---------------------------------------------------------------- bind (preview: fillBind / pick / #bindBtn)
@@ -327,6 +371,8 @@ namespace hq::menu
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", b.value("title", "").c_str()); ImGui::PopFont();
 				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(VisibleLength(b.value("text", "")))).c_str());
 				ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
+				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; }
+				ImGui::SameLine();
 				if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
 				ImGui::EndChild();
 				ImGui::PopID();
@@ -473,6 +519,7 @@ namespace hq::menu
 
 	void OnClose()
 	{
+		g_reading = false;
 		if (g_have) Save();
 		g_have = false;
 	}
@@ -521,6 +568,7 @@ namespace hq::menu
 		ImGui::Separator();
 		if (!g_have) ImGui::TextColored(DIM, "Opening your books...");
 		else if (g_tab == "desk") TabDesk();
+		else if (g_tab == "prev") TabPreview();
 		else if (g_tab == "bind") TabBind();
 		else if (g_tab == "lib") TabLib();
 		else TabPrint();
@@ -533,7 +581,8 @@ namespace hq::menu
 			dl->AddText(p - ImVec2(ts.x / 2, 0), ImGui::GetColorU32(ImGuiCol_Text), g_toast.c_str());
 		}
 		ImGui::End();
-		if (ImGui::IsKeyPressed(ImGuiKey_Escape) && !io.WantTextInput) open = false;
+		DrawReader();
+		if (ImGui::IsKeyPressed(ImGuiKey_Escape) && !io.WantTextInput) { if (g_reading) g_reading = false; else open = false; }
 		return open && !g_close;
 	}
 }

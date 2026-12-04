@@ -19,7 +19,7 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
 | `art/covers.py` | The 45 recoloured covers (9 vanilla covers x 5 dyes), the preview's `dyeTex()` ported exactly |
 | `art/dump_binding.py`, `art/binding.py` | Binding pieces (sewn block, hide, hinged cover) dumped from a full preview run, built as NIFs |
 | `src/` | SKSE plugin (CommonLibSSE-NG, SE/AE/GOG) |
-| `tests/` | `rules_test.py` (C++ rules vs the preview's JS), `dye_test.py` (cover dye vs the preview's JS), `pages_test.py` + `pagetest.cpp` (native pagination vs the preview's) |
+| `tests/` | `rules_test.py` (C++ rules vs the preview's JS), `dye_test.py` (cover dye vs the preview's JS), `pages_test.py` + `pagetest.cpp` (native pagination vs the preview's), `markup_test.py` + `editor_test.cpp` (editor markup vs the preview's load/serialize; scripted typing; page turns; `drawshot.py` renders a frame) |
 
 ## Plugin
 
@@ -30,7 +30,11 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
   ledger is. F6 (`Hearthquill.ini` iMenuKey) opens and closes it, using the press opens the Print tab. It is the
   preview's menu: same tabs, wording, palette and fonts, and each action is the preview's function ported onto the same
   state object.
-- `Book`: the preview's tokenize / paginate on the same page box and font (`tests/pages_test.py`).
+- `Book`: the preview's tokenize / paginate / page layout on the same page box and font (`tests/pages_test.py`).
+- `Editor`: the writing desk's WYSIWYG manuscript editor (no visible tags; Heading, Centre, Bold, Italic, Page break,
+  Show tags; word wrap, caret, selection, mouse, clipboard, undo/redo). Reads and writes the preview's markup exactly
+  (`tests/markup_test.py`).
+- `Reader`: the two-page spread for Preview and Read, with the preview's half-page fold turn, pager and Page box.
 - `Sync`: applies each change of that state to the game (gold, vanilla materials, the bought press, a newly bound book's
   pool form and the bound original).
 - `PressRig` moves the press nodes (HQ_Carriage, HQ_Lever, HQ_Screw, HQ_Platen, HQ_Tympan, HQ_Frisket, HQ_Sheet) with the preview's numbers.

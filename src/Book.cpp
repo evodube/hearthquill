@@ -94,42 +94,66 @@ namespace hq::book
 		return out;
 	}
 
+	float Layout(const std::vector<Tok>& tok, int a, int b, const Fonts& f, std::vector<Placed>* out)
+	{
+		// a <p> opens on its first word, a para token closes it (an empty one gets a <br>), repeated para tokens add
+		// nothing, each <p> ends with a .55em margin; words wrap at the box width, a line is as tall as its tallest
+		// word; justify spreads every line but a paragraph's last
+		const float W = kPageW - 2 * kPadX;
+		float h = 0;
+		struct W8 { int tok; float w, px, lh; };
+		std::vector<W8> line;
+		float lineW = 0, spW = 0;
+		char  align = 'j';
+		bool  open = false, words = false;
+		auto width = [&](const Tok& x, float px, float* sp) {
+			ImFont* font = x.i && f.italic ? f.italic : f.regular;
+			const std::string word = x.s + " ";
+			const float ipx = px * g_em;
+			float w = font ? font->CalcTextSizeA(ipx, FLT_MAX, 0, word.c_str()).x : word.size() * px * .45f;
+			if (x.b) w *= 1.06f;   // synthesised bold is a little wider
+			*sp = font ? font->CalcTextSizeA(ipx, FLT_MAX, 0, " ").x : px * .25f;
+			return w;
+		};
+		auto flush = [&](bool last) {
+			if (line.empty()) return;
+			float lh = 0;
+			for (auto& w : line) lh = std::max(lh, w.lh);
+			if (out) {
+				const float used = lineW - spW, extra = W - used;
+				float x = align == 'c' ? extra / 2 : align == 'r' ? extra : 0;
+				const float gap = align == 'j' && !last && line.size() > 1 ? extra / (line.size() - 1) : 0;
+				for (auto& w : line) { out->push_back({ w.tok, x, h, w.px, lh }); x += w.w + gap; }
+			}
+			h += lh; line.clear(); lineW = 0;
+		};
+		auto close = [&] {
+			if (!open) return;
+			if (!line.empty()) flush(true); else if (!words) h += LineOf(20);
+			h += kFontPx * .55f;
+			open = false;
+		};
+		for (int k = a; k < b; ++k) {
+			const auto& x = tok[k];
+			if (x.t == Tok::Para) { close(); continue; }
+			if (x.t != Tok::Word) continue;
+			if (!open) { open = true; words = false; align = x.align; }
+			if (x.sp) { h += 150; continue; }
+			const float px = PxOf(x.size);
+			float       sp = 0;
+			const float w = width(x, px, &sp);
+			if (!line.empty() && lineW + w - sp > W) flush(false);
+			line.push_back({ k, w, px, LineOf(x.size) });
+			lineW += w; spW = sp;
+			words = true;
+		}
+		close();
+		return h;
+	}
+
 	namespace
 	{
-		// height of tokens [a,b) laid out in the page's content box, as build() + the page CSS do: a <p> opens on its first
-		// word, a para token closes it (an empty one gets a <br>), repeated para tokens add nothing, each <p> ends with a
-		// .55em margin; words wrap at the box width, a line is as tall as its tallest word
-		float Height(const std::vector<Tok>& tok, int a, int b, const Fonts& f)
-		{
-			const float W = kPageW - 2 * kPadX;
-			float h = 0, lineW = 0, lineH = 0;
-			bool  open = false, words = false;
-			auto close = [&] {
-				if (!open) return;
-				if (lineW > 0) h += lineH; else if (!words) h += LineOf(20);
-				h += kFontPx * .55f;
-				open = false;
-			};
-			for (int k = a; k < b; ++k) {
-				const auto& x = tok[k];
-				if (x.t == Tok::Para) { close(); continue; }
-				if (x.t != Tok::Word) continue;
-				if (!open) { open = true; words = false; lineW = lineH = 0; }
-				if (x.sp) { h += 150; continue; }
-				ImFont*           font = x.i && f.italic ? f.italic : f.regular;
-				const float       px = PxOf(x.size) * g_em;
-				const std::string word = x.s + " ";
-				float             w = font ? font->CalcTextSizeA(px, FLT_MAX, 0, word.c_str()).x : word.size() * px * .45f;
-				if (x.b) w *= 1.06f;   // synthesised bold is a little wider
-				const float sp = font ? font->CalcTextSizeA(px, FLT_MAX, 0, " ").x : px * .25f;
-				if (lineW > 0 && lineW + w - sp > W) { h += lineH; lineW = 0; lineH = 0; }
-				lineW += w;
-				lineH = std::max(lineH, LineOf(x.size));
-				words = true;
-			}
-			close();
-			return h;
-		}
+		float Height(const std::vector<Tok>& tok, int a, int b, const Fonts& f) { return Layout(tok, a, b, f, nullptr); }
 	}
 
 	std::vector<Page> Paginate(const std::vector<Tok>& tok, const Fonts& f)

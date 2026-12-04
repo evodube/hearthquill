@@ -146,8 +146,8 @@ The plan keeps the mod light on requirements (SKSE only, unlike Dynamic Book Fra
 - [ ] 2D fallback minigame: Dan said not to do this
 - [x] In-game build started
 - [x] Menu without Magelight (Dan's call): native ImGui (Overlay.cpp from Hearthsworn's classic ledger, Menu.cpp), the preview's tabs and actions on the same state object; Bind, Library (drafts, shelf, printed copies, selling) and Print are done
-- [ ] Writing desk: the WYSIWYG editor (no visible tags, headings / centred / page break / bold / italic, word wrap). For now the desk is a plain text box that shows the markup
-- [ ] Preview tab and Read: the two-page spread with the half-page fold, from Book.cpp's pages
+- [x] Writing desk: native WYSIWYG editor (src/Editor.cpp); markup identical to the preview's load()/serialize() on 15/15 test cases (tests/markup_test.py)
+- [x] Preview tab and Read: src/Reader.cpp, the spread drawn from Book.cpp's layout, half-page fold turn (old page folds to the spine, new one unfolds), pager, Page box
 - Native pagination matches the browser's page count on 12 of 13 test books (tests/pages_test.py); the other is one page off
 - [ ] Port the print minigame to the world press: PressRig + the binding pieces + the preview's step scoring (ink coverage, paper snap, pull, binding). The menu already hands the run over (ui {run:{book,n}}); finish it by updating the page state as the preview's finish() does
 - [x] Cover recolours: 45 NIF copies + dyed DDS (art/covers.py, matches the preview's dyeTex pixel for pixel)

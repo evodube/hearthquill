@@ -22,6 +22,11 @@ namespace hq::book
 	std::vector<Tok> Tokenize(const std::string& text, const std::string* title = nullptr, const std::string* author = nullptr);
 
 	struct Fonts { ImFont* regular = nullptr; ImFont* italic = nullptr; };
+
+	// one word placed on a page: x, y (top of its line) in CSS px inside the content box, at CSS px size `px`
+	struct Placed { int tok; float x, y, px, lineH; };
+	// lays out tokens [a,b) in the page's content box as build() + the page CSS do; returns the content height
+	float Layout(const std::vector<Tok>& tok, int a, int b, const Fonts& f, std::vector<Placed>* out);
 	using Page = std::pair<int, int>;   // [first token, end)
 	std::vector<Page> Paginate(const std::vector<Tok>& tok, const Fonts& f);
 

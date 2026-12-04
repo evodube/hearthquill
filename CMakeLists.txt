@@ -20,7 +20,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
     AUTHOR "evodube"
     USE_ADDRESS_LIBRARY
     SOURCES src/main.cpp src/Rules.cpp src/State.cpp src/BookPool.cpp src/BookText.cpp src/Serialization.cpp
-            src/Sync.cpp src/Game.cpp src/PressRig.cpp src/Overlay.cpp src/Menu.cpp src/Book.cpp)
+            src/Sync.cpp src/Game.cpp src/PressRig.cpp src/Overlay.cpp src/Menu.cpp src/Book.cpp src/Editor.cpp src/Reader.cpp)
 
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
