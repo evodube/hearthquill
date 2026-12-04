@@ -13,6 +13,7 @@
     coins_0..1   selling, buying (handleCoins)                    flip_0..2     turning pages in the reader (bookFlip)
     bookopen_0   opening a book to read (bookOpen)                click_0       the awl through the last sheet (metalClick)
     latch_0      the frisket and tympan coming down (metalLatch)
+    press_0..1   the platen coming down on the sheet (doorClose_3 layered with itself slowed to .7; doorClose_4 slowed to .8)
 """
 import os, subprocess, wave
 import numpy as np
@@ -82,4 +83,11 @@ if __name__ == '__main__':
         for i, f in enumerate(files):
             x, r = read_ogg(os.path.join(K, f + '.ogg'))
             write(f'{out}_{i}', take(x, r, 0, len(x) / r, peak))
+    def slow(y, p):                                          # pitched down, as a slower playback would
+        return np.interp(np.arange(0, len(y) - 1, p), np.arange(len(y)), y)
+    x, _ = read_ogg(os.path.join(K, 'doorClose_3.ogg')); x = x / np.abs(x).max()
+    s = slow(x, .7); y = np.zeros(len(s)); y[:len(x)] += x; y += s * .6
+    write('press_0', take(y, 48000, 0, len(y) / 48000, .8))
+    x, _ = read_ogg(os.path.join(K, 'doorClose_4.ogg'))
+    y = slow(x, .8); write('press_1', take(y, 48000, 0, len(y) / 48000, .8))
     print(sorted(os.listdir(OUT)))
