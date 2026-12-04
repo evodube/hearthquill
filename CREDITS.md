@@ -10,3 +10,10 @@
 - Menu: Dear ImGui (MIT), drawn over the game as in Hearthsworn's classic ledger.
 - The print run's 3D scene (src/lab: Scene, Render3D, Math) is Hearthedging's renderer (from Hearthcooking), GPL-3.0;
   Hearthquill is GPL-3.0 too (LICENSE.txt).
+
+## Sounds
+
+- **Wood_Creak_03.wav** by dheming (https://freesound.org/s/177778/), licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Cut into takes and resampled for the press's creaks.
+- **rustling paper** by keweldog (https://freesound.org/s/181774/), CC0. Cut into takes for the sheets.
+- The sound player (src/Audio.cpp) is adapted from Hearthenchant by the same author.

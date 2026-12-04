@@ -1,0 +1,43 @@
+"""The print run's sounds, cut from the source recordings in art/sound_src into takes for the plugin's sound bank
+(data/SKSE/Plugins/Hearthquill/Sounds: 48 kHz 16-bit mono, as Audio.cpp reads them).
+
+  creak_0..4   the press: dheming, "Wood_Creak_03.wav", freesound.org/s/177778 (CC BY 4.0; credited in CREDITS.md)
+  paper_0..3   the sheet: keweldog, "rustling paper", freesound.org/s/181774 (CC0)
+"""
+import os, wave
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'data', 'SKSE', 'Plugins', 'Hearthquill', 'Sounds')
+
+def read(p):
+    w = wave.open(p); n = w.getnframes(); c = w.getnchannels(); sw = w.getsampwidth(); r = w.getframerate(); b = w.readframes(n)
+    if sw == 3:
+        a = np.frombuffer(b, np.uint8).reshape(-1, 3)
+        x = a[:, 0].astype(np.int32) | (a[:, 1].astype(np.int32) << 8) | (a[:, 2].astype(np.int32) << 16)
+        x = np.where(x >= 1 << 23, x - (1 << 24), x) / float(1 << 23)
+    else:
+        x = np.frombuffer(b, np.int16) / 32768.
+    return x.reshape(-1, c).mean(1), r
+
+def take(x, r, t0, t1, peak=.7):
+    y = x[int(t0 * r):int(t1 * r)].copy()
+    y -= y.mean()
+    n = len(y); t = np.arange(int(n * 48000 / r)) * r / 48000.
+    y = np.interp(t, np.arange(n), y)                       # to 48 kHz
+    f = int(.015 * 48000); y[:f] *= np.linspace(0, 1, f); y[-f * 4:] *= np.linspace(1, 0, f * 4)
+    return y / max(1e-6, np.abs(y).max()) * peak
+
+def write(name, y):
+    w = wave.open(os.path.join(OUT, name + '.wav'), 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
+    w.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes()); w.close()
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
+    x, r = read(os.path.join(HERE, 'sound_src', 'wood_creak_03_dheming.wav'))
+    for i, (a, b) in enumerate(((.8, 1.8), (3.0, 5.1), (12.2, 14.2), (21.7, 23.2), (33.3, 35.6))):
+        write(f'creak_{i}', take(x, r, a, b, .75))
+    x, r = read(os.path.join(HERE, 'sound_src', 'rustling-paper_keweldog.wav'))
+    for i, (a, b) in enumerate(((.3, 1.6), (1.7, 2.6), (2.6, 3.4), (3.4, 4.3))):
+        write(f'paper_{i}', take(x, r, a, b, .6))
+    print(sorted(os.listdir(OUT)))

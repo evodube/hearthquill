@@ -1,4 +1,5 @@
 #include "Print.h"
+#include "Audio.h"
 
 #include "BookPool.h"
 #include "lab/Grind.h"
@@ -269,16 +270,18 @@ namespace hq::print
 		{
 			if (!paper.drag) sheetLift = paper.placed ? std::max(0.0, sheetLift - dt * 30) : std::max(2.0, sheetLift - dt * 20);
 			double hx, hz;
-			if (pressed && !paper.placed && HitY(BEDTOP + 2, hx, hz)) { paper.drag = true; paper.hx = hx; paper.hz = hz; paper.x0 = sheetX; paper.y0 = sheetY; sheetLift = 2.5; }
+			if (pressed && !paper.placed && HitY(BEDTOP + 2, hx, hz)) { paper.drag = true; paper.hx = hx; paper.hz = hz; paper.x0 = sheetX; paper.y0 = sheetY; sheetLift = 2.5; Audio::Take("paper_", .55f); }
 			if (paper.drag && down && HitY(BEDTOP + 2, hx, hz)) { sheetX = paper.x0 + (hx - paper.hx); sheetY = paper.y0 - (hz - paper.hz); }
 			if (released && paper.drag) {
 				paper.drag = false;
 				const double d = std::hypot(sheetX, sheetY);
-				if (d > 3.5) { Label("Line it up over the type"); return; }
+				if (d > 3.5) { Label("Line it up over the type"); Audio::Take("paper_", .3f, .1f); return; }
 				sheetX = sheetY = 0; paper.placed = true; Label("Laid square on the type", 1);
+				Audio::Take("paper_", .45f, .1f);
 				// frisket and tympan fold down over the sheet, then the rounce runs the carriage in under the platen
 				After(.6, [d] {
 					Label(""); View("pull");
+					Audio::Play({ "creak_0", .35f, 1.25f });   // the frisket and tympan's hinges
 					TweenTo(frisketA, DEG(-134), .7, [d] { TweenTo(tympanA, DEG(-136), .9, [d] { bedTarget = -BEDX; After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
 				});
 			}
@@ -296,6 +299,7 @@ namespace hq::print
 		{
 			if (pl.doneV >= 0) return;
 			pl.drag = false;
+			if (pullP > .08) { const int n = std::max(1, Audio::Count("creak_")); Audio::Play({ "creak_" + std::to_string(static_cast<int>(Audio::Now() * 7) % n), .55f, .82f }); }   // the bar swinging back
 			const double lo = .66, hi = .80, mid = (lo + hi) / 2, hw = (hi - lo) / 2, d = std::abs(pullP - mid);
 			// the press never fails: hauled to the end the bar just stops, a heavy impression; too light a faint one
 			pl.doneV = d <= hw ? 100 - d / hw * 25 : std::max(25.0, 75 - (d - hw) * 420);
@@ -309,6 +313,7 @@ namespace hq::print
 				// the tympan and frisket come up, the sheet is lifted off the type and turned over to show the print
 				After(1.1, [avg] { TweenTo(tympanA, 0, .9, [avg] { TweenTo(frisketA, 0, .7, [avg] {
 					sheetPrinted = true; Label("Turned over: the printed page");
+				Audio::Take("paper_", .7f, .08f);
 					TweenTo(flipA, PI, 1.1, [avg] { After(1.2, [avg] {
 						Label(""); g_pullSum += avg;
 						if (++g_sheet < g_copies) { sheetShown = false; StartStep(1); return; }   // the next sheet
@@ -320,7 +325,7 @@ namespace hq::print
 		void PullFrame(double dt, float mx, bool down, bool pressed, bool released)
 		{
 			float sw, sh; Overlay::ScreenSize(sw, sh);
-			if (pressed && pl.doneV < 0 && pl.ready) { pl.drag = true; pl.startX = mx; pl.want = pullP; }
+			if (pressed && pl.doneV < 0 && pl.ready) { pl.drag = true; pl.startX = mx; pl.want = pullP; Audio::Take("creak_", .8f, .1f); }   // the screw takes the strain
 			if (pl.drag && down) pl.want = std::clamp((mx - pl.startX) / (sw * .45), 0.0, 1.0);
 			if (pl.drag && pl.doneV < 0) pullP = std::min(1.0, pullP + (pl.want - pullP) * std::min(1.0, dt * 14));   // the bar stops at its end
 			else if (pullP > 0) pullP = std::max(0.0, pullP - dt * (pl.doneV < 0 ? .8 : 1.4));
@@ -798,6 +803,7 @@ namespace hq::print
 		void Close()
 		{
 			g_running = false;
+			Audio::StopAll();
 			Scene::Close();
 			for (auto& [n, t] : g_oldTex) if (t) t->Release();
 			g_oldTex.clear();
