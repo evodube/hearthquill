@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthquill Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600&family=IM+Fell+English:ital@0;1&family=Cinzel:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet scribe's desk at night, in Skyrim's own UI language
+   IDEA: the in-game writing desk and the vanilla book menu, faithfully mocked
+   PICTURE: the live two-page book and the real vanilla cover meshes in a gilt frame
+   COLOUR and TYPE: candlelit brown-black, parchment, thin bone-white UI lines, one gold accent; Barlow Condensed UI, IM Fell book text
+   LAYOUT: tabs like the game menus; editor left, live book right; stacks under 900px */
+:root{color-scheme:dark;--bg:#17110c;--panel:rgba(12,9,6,.72);--line:rgba(236,226,206,.28);--ink:#ece2ce;--dim:#a89a82;--gold:#d8b46a;--parch:#e8d9b4;--pink:#3a2a1a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font:16px/1.5 "Barlow Condensed",system-ui,sans-serif;overflow-x:clip;
+background:radial-gradient(ellipse 70% 55% at 62% 30%,rgba(255,170,80,.16),transparent 70%),radial-gradient(ellipse at 50% 120%,#2b1d12,transparent 60%),linear-gradient(#1d150e,#120d09);background-attachment:fixed}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:14px max(4vw,16px);border-bottom:1px solid var(--line);background:rgba(8,6,4,.55)}
+.brand{font:600 24px/1 Cinzel,serif;color:var(--parch);letter-spacing:.02em}
+.brand small{display:block;font:400 13px "Barlow Condensed";color:var(--dim);letter-spacing:.04em;margin-top:3px}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;min-height:44px;font-size:18px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--gold)}
+nav button:focus-visible,.btn:focus-visible,.tool:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+main{max-width:1320px;margin:0 auto;padding:22px max(4vw,16px) 40px}
+.view[hidden]{display:none}
+.desk{max-width:820px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px;position:relative}
+.panel::before{content:"";position:absolute;inset:4px;border:1px solid rgba(236,226,206,.09);pointer-events:none}
+label{display:block;font-size:14px;color:var(--dim);margin:0 0 4px}
+input[type=text],textarea{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--ink);font:16px/1.5 "IM Fell English",Georgia,serif;padding:10px 12px}
+input[type=text]{font-size:19px}
+textarea{height:380px;resize:vertical}
+.ed{height:min(560px,62vh);overflow-y:auto;resize:vertical;background:linear-gradient(#ecdcb6,#e2cfa3);color:#3a2716;border:1px solid var(--line);padding:16px 20px;font:16px/1.5 "IM Fell English",Georgia,serif}
+.ed:focus{outline:1px solid var(--gold)}
+.ed>div{min-height:1.5em;margin:0 0 .35em}
+.ed>.c{text-align:center}
+.ed>.h{font-size:24px;line-height:1.2;margin:.3em 0}
+.ed>.pb{margin:.8em 0;display:flex;align-items:center;gap:10px;color:#8a6a44;font:14px "Barlow Condensed",sans-serif;user-select:none;cursor:default}
+.ed>.pb::before,.ed>.pb::after{content:"";flex:1;border-top:1px dashed #a98a5c}
+.ed.src{white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace}
+.tool[aria-pressed=true]{border-color:var(--gold);background:rgba(216,180,106,.18)}
+input:focus,textarea:focus{outline:1px solid var(--gold)}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.tool{background:rgba(255,255,255,.04);border:1px solid var(--line);padding:6px 12px;min-height:40px;font-size:16px}
+.tool:hover,.btn:hover{border-color:var(--gold)}
+.meter{height:6px;background:rgba(255,255,255,.08);margin-top:12px}
+.meter i{display:block;height:100%;background:var(--gold);width:0;transition:width .2s}
+.meter.full i{background:#d0674a}
+.stats{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:16px;margin-top:6px;color:var(--dim)}
+.stats b{color:var(--ink);font-weight:500}
+.warn{color:#e88a6c;min-height:22px;font-size:15px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.btn{background:rgba(216,180,106,.1);border:1px solid var(--gold);padding:9px 18px;min-height:44px;font-size:18px;text-transform:uppercase;letter-spacing:.06em}
+.btn.ghost{border-color:var(--line);background:none}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+h2{font:500 22px/1.1 Cinzel,serif;margin:0 0 12px;color:var(--parch)}
+.note{font-size:14px;color:var(--dim)}
+/* book */
+.bookwrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+.stage{width:100%;display:flex;justify-content:center;perspective:2200px}
+.spread{position:relative;display:flex;flex:none;height:470px;align-self:flex-start;transform-origin:top center;box-shadow:0 18px 40px rgba(0,0,0,.6)}
+.page{flex:none;width:340px;height:470px;padding:38px 34px 44px;position:relative;overflow:hidden;color:#3a2716;
+font:15px/1.42 "IM Fell English",Georgia,serif;background:
+radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(110,70,30,.22)),linear-gradient(#ecdcb6,#e2cfa3)}
+.page.l{box-shadow:inset -18px 0 22px -14px rgba(70,40,15,.45)}
+.page.r{box-shadow:inset 18px 0 22px -14px rgba(70,40,15,.45)}
+.page p{margin:0 0 .55em;text-align:justify;hyphens:auto}
+.page .pn{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-size:13px;color:#7a5a38}
+.page.blank{background:linear-gradient(#e6d5ad,#dcc799)}
+.page.leaf{position:absolute;top:0;z-index:3}
+.foldshade{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(30,16,6,.55),rgba(30,16,6,.15))}
+.page.l .foldshade{background:linear-gradient(270deg,rgba(30,16,6,.55),rgba(30,16,6,.15))}
+.turnshade{position:absolute;top:0;width:340px;height:470px;z-index:2;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(40,22,8,.35),rgba(40,22,8,.1) 40%,rgba(40,22,8,.35))}
+.pager{display:flex;align-items:center;gap:14px;font-size:17px;color:var(--dim)}
+.pager button{background:none;border:1px solid var(--line);width:44px;height:44px;font-size:22px}
+.pager button:disabled{opacity:.3}
+.goto{display:flex;align-items:center;gap:8px;font-size:17px;color:var(--dim);margin:0}
+.goto input{width:3.2em;height:40px;text-align:center;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--ink);font:17px "Barlow Condensed",sans-serif}
+.goto input:focus{outline:1px solid var(--gold)}
+#measure{position:absolute;left:-9999px;top:0;visibility:hidden}
+/* frame */
+.bind{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:22px;align-items:start}
+.frame{position:relative;aspect-ratio:4/3.4;padding:26px;background:
+linear-gradient(135deg,#7a5a26,#e7c77c 18%,#8a6428 35%,#f0d58e 52%,#7a5a26 70%,#c9a35a 88%,#6c4c1e);box-shadow:0 20px 40px rgba(0,0,0,.6),inset 0 0 0 2px rgba(0,0,0,.35)}
+.frame .mat{position:absolute;inset:26px;background:radial-gradient(ellipse at 50% 45%,#3b2a1a,#140e09 75%);box-shadow:inset 0 0 0 3px #4d3818,inset 0 0 40px rgba(0,0,0,.9)}
+.frame canvas{position:absolute;inset:26px;width:calc(100% - 52px);height:calc(100% - 52px);cursor:grab;touch-action:none}
+.frame .arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:48px;height:64px;background:rgba(10,7,4,.7);border:1px solid var(--gold);font-size:28px}
+.frame .prev{left:34px}.frame .next{right:34px}
+.frame .tag{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);z-index:2;text-align:center;background:rgba(10,7,4,.75);border:1px solid var(--line);padding:6px 18px;white-space:nowrap}
+.tag b{font:500 20px Cinzel,serif;color:var(--parch);display:block}
+.tag span{font-size:14px;color:var(--dim)}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);z-index:1}
+.dyes{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;color:var(--dim);font-size:17px}
+.dyes>div{display:flex;gap:8px;flex-wrap:wrap}
+.dyes button{width:40px;height:40px;border-radius:50%;border:2px solid rgba(236,226,206,.35);padding:0}
+.dyes button[aria-checked=true]{border-color:var(--gold);box-shadow:0 0 0 2px #120d09,0 0 0 4px var(--gold)}
+.dyes button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.dyes b{color:var(--parch);font-weight:500}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;margin-top:14px}
+.strip button{background:rgba(0,0,0,.35);border:1px solid var(--line);padding:4px;aspect-ratio:4/5;min-height:44px}
+.strip button[aria-pressed=true]{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.strip img{width:100%;height:100%;object-fit:contain;display:block}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 14px;font-size:16px}
+dt{color:var(--dim)}dd{margin:0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+/* library */
+.libhead{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.slots{min-width:240px}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+.card .thumb{aspect-ratio:4/5;background:radial-gradient(#3b2a1a,#140e09);display:grid;place-items:center}
+.card .thumb img{width:100%;height:100%;object-fit:contain}
+.card h3{font:500 18px/1.2 "IM Fell English",serif;margin:0;color:var(--parch)}
+.card p{margin:0;font-size:14px;color:var(--dim)}
+#saveState{font-size:15px;color:var(--dim)}#saveState.dirty{color:#e8b06c}
+.deskbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;padding-top:14px;border-top:1px solid var(--line)}
+.deskbar .grp{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn.primary{background:var(--gold);color:#1a120a;font-weight:600}
+.btn.primary:hover{background:#e6c47e}
+.card .excerpt{font:15px/1.4 "IM Fell English",Georgia,serif;color:var(--ink);opacity:.8;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.card .row2{display:flex;gap:8px;flex-wrap:wrap}
+.card .row2 .btn{flex:1;padding:8px 10px;font-size:16px}
+.btn.danger{border-color:#d0674a;color:#f0a890}
+.purse{display:flex;gap:14px;font-size:16px;color:var(--dim);margin-left:auto}
+.purse span b{color:var(--parch);font-weight:500}
+.top nav{margin-left:0}
+@media(max-width:900px){.purse{margin-left:0;width:100%}}
+.lockpanel{max-width:640px;margin:30px auto}
+.printgrid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:22px;align-items:start}
+@media(max-width:980px){.printgrid{grid-template-columns:minmax(0,1fr)}}
+select{width:100%;min-height:44px;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--ink);font:17px "IM Fell English",Georgia,serif;padding:6px 10px;margin-bottom:6px}
+.stepper{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.stepper .tool{width:44px;min-height:44px;font-size:22px;padding:0}
+.stepper output{min-width:3ch;text-align:center;font-size:22px;color:var(--parch)}
+.mats{width:100%;border-collapse:collapse;font-size:16px;margin:6px 0 12px}
+.mats th{text-align:left;color:var(--dim);font-weight:400;border-bottom:1px solid var(--line);padding:4px 6px}
+.mats td{padding:5px 6px;border-bottom:1px solid rgba(236,226,206,.08)}
+.mats td:nth-child(2),.mats td:nth-child(3),.mats th:nth-child(2),.mats th:nth-child(3){text-align:right}
+.mats .short{color:#e88a6c}
+.mats button{background:none;border:1px solid var(--line);color:var(--ink);padding:3px 8px;min-height:32px;font-size:14px}
+.prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.prices div{border:1px solid var(--line);padding:8px;text-align:center;background:rgba(0,0,0,.25)}
+.prices b{display:block;font:500 22px Cinzel,serif;color:var(--parch)}
+.prices span{font-size:14px;color:var(--dim)}
+.prices p{grid-column:1/-1;margin:2px 0 0;font-size:15px;color:var(--dim)}
+.pressbox{background:var(--panel);border:1px solid var(--line);padding:14px;position:relative}
+.pressbox canvas{width:100%;height:auto;display:block;aspect-ratio:640/400;touch-action:none;cursor:crosshair;background:#2a1d12}
+.pstage{position:relative}
+.pstage canvas[hidden]{display:none!important}
+.pstage #press3{width:100%;display:block;aspect-ratio:16/10;touch-action:none;cursor:crosshair;background:#1b130c}
+.p3ov{position:absolute;inset:0;pointer-events:none}
+#p3label{position:absolute;top:12px;left:0;right:0;text-align:center;font:600 20px Cinzel,serif;color:#ece2ce;text-shadow:0 2px 6px #000}
+#p3label.good{color:#e7c77c}#p3label.bad{color:#d99a84}
+#inkDone{position:absolute;right:14px;bottom:14px;pointer-events:auto}
+#gauge{position:absolute;right:14px;bottom:10px;width:min(34%,220px)}
+#gauge[hidden]{display:none}
+#p3load{position:absolute;left:14px;bottom:12px;color:var(--dim);font-size:14px}
+.presshint{display:flex;flex-direction:column;gap:2px;margin-top:10px;min-height:52px}
+.presshint b{font:500 19px Cinzel,serif;color:var(--parch)}
+.presshint span{color:var(--dim);font-size:16px}
+.steps{display:flex;gap:6px;margin-bottom:10px}
+.steps i{flex:1;height:4px;background:rgba(255,255,255,.1)}
+.steps i.on{background:var(--gold)}.steps i.done{background:#8a7340}
+.stockrow{display:grid;grid-template-columns:minmax(0,3fr) auto auto auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(236,226,206,.1)}
+.stockrow h3{margin:0;font:500 18px "IM Fell English",serif;color:var(--parch)}
+.stockrow p{margin:0;font-size:15px;color:var(--dim)}
+.stockrow .btn{padding:6px 12px;min-height:40px;font-size:15px}
+.g-Fine{color:#e7c77c}.g-Smudged{color:#c9907a}
+@media(max-width:600px){.stockrow{grid-template-columns:minmax(0,1fr) auto auto}.stockrow .cnt{display:none}}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(10,7,4,.92);border:1px solid var(--gold);padding:10px 20px;z-index:20;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+.reader{position:fixed;inset:0;z-index:10;background:rgba(8,5,3,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.reader[hidden]{display:none}
+.reader .close{position:absolute;top:12px;right:16px}
+@media(max-width:900px){.bind{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.top{gap:8px}nav{margin-left:0}.row{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Hearthquill<small>Browser preview: write, bind and read your own books</small></div>
+  <div class="purse" aria-live="polite"><span id="goldTxt"></span><span id="repTxt"></span></div>
+  <nav role="tablist">
+    <button role="tab" data-v="desk" aria-selected="true">Writing desk</button>
+    <button role="tab" data-v="prev" aria-selected="false">Preview</button>
+    <button role="tab" data-v="bind" aria-selected="false">Bind cover</button>
+    <button role="tab" data-v="lib" aria-selected="false">Library <span id="libCount"></span></button>
+    <button role="tab" data-v="print" aria-selected="false">Print</button>
+  </nav>
+</header>
+<main>
+  <section class="view" id="v-desk">
+    <div class="desk">
+      <div class="panel">
+        <h2>Manuscript</h2>
+        <div class="row">
+          <div><label for="title">Title</label><input type="text" id="title" maxlength="60"></div>
+          <div><label for="author">Author</label><input type="text" id="author" maxlength="40"></div>
+        </div>
+        <label for="text">Text</label>
+        <div class="tools" role="toolbar" aria-label="Formatting">
+          <button class="tool" data-t="h">Heading</button>
+          <button class="tool" data-t="c">Centre</button>
+          <button class="tool" data-t="b"><b>Bold</b></button>
+          <button class="tool" data-t="i"><i>Italic</i></button>
+          <button class="tool" data-t="pb">Page break</button>
+          <button class="tool" data-t="src" aria-pressed="false">Show tags</button>
+        </div>
+        <div id="text" class="ed" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Book text"></div>
+        <div class="meter" id="meter"><i></i></div>
+        <div class="stats"><span><b id="chars">0</b> / 40,000 characters</span><span><b id="words">0</b> words</span><span><b id="pages">0</b> pages</span><span id="saveState"></span></div>
+        <div class="warn" id="warn" aria-live="polite"></div>
+        <div class="deskbar">
+          <div class="grp" aria-label="This book">
+            <button class="btn" id="saveDraft">Save book</button>
+            <button class="btn ghost" id="newDraft">New book</button>
+          </div>
+          <div class="grp" aria-label="Next steps">
+            <button class="btn ghost" id="toPrev">Preview</button>
+            <button class="btn primary" id="toBind">Choose a cover ›</button>
+          </div>
+        </div>
+        <p class="note">Write the way you'd like it to look: the buttons format your text, and the mod saves it with the same tags vanilla books use. "Show tags" lets you see or edit those tags directly. The Preview tab shows it laid out as the game's book menu will, with the title page added for you (it doesn't count toward the limit).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-prev" hidden>
+    <div class="bookwrap">
+      <div class="stage" id="deskStage"></div>
+      <div class="pager" id="deskPager"></div>
+      <p class="note" id="prevNote"></p>
+    </div>
+  </section>
+
+  <section class="view" id="v-bind" hidden>
+    <div class="bind">
+      <div>
+        <div class="frame" id="frame">
+          <div class="mat"></div>
+          <div class="loading" id="loading">Loading the vanilla covers…</div>
+          <canvas id="gl" aria-label="3D book cover preview, drag to turn"></canvas>
+          <button class="arrow prev" id="cPrev" aria-label="Previous cover">‹</button>
+          <button class="arrow next" id="cNext" aria-label="Next cover">›</button>
+          <div class="tag"><b id="cName"></b><span id="cIdx"></span></div>
+        </div>
+        <div class="dyes"><span>Colour</span><div id="dyes" role="radiogroup" aria-label="Cover colour"></div><b id="dyeName"></b></div>
+        <div class="strip" id="strip"></div>
+      </div>
+      <div class="panel">
+        <h2>Bind your book</h2>
+        <dl>
+          <dt>Title</dt><dd id="bTitle"></dd>
+          <dt>Author</dt><dd id="bAuthor"></dd>
+          <dt>Length</dt><dd id="bLen"></dd>
+          <dt>Cover</dt><dd id="bCover"></dd>
+          <dt>Colour</dt><dd id="bDye"></dd>
+          <dt>Game mesh</dt><dd><code id="bMesh"></code></dd>
+        </dl>
+        <p class="note">Drag the book to turn it. Once it's bound, the cover is locked, so every copy you print looks the same.</p>
+        <div class="actions"><button class="btn" id="bindBtn">Bind book</button><button class="btn ghost" id="backDesk">Back to writing</button></div>
+        <div class="warn" id="bindWarn"></div>
+        <p class="note">9 vanilla covers, each in its original colour or one of 5 recolours: 54 looks in all. Each recolour is a texture the mod ships, so the game itself reads it like any vanilla cover.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-lib" hidden>
+    <div class="libhead">
+      <h2 style="margin:0">Your library</h2>
+      <div class="slots"><div class="stats" style="margin:0"><span>Book slots</span><span><b id="slotTxt"></b></span></div><div class="meter" id="slotMeter"><i></i></div></div>
+    </div>
+    <div id="draftWrap"><h2 style="margin:6px 0 12px">Drafts</h2><p class="note" style="margin-top:-6px">Saved books you're still writing. Drafts don't use a book slot until you bind them.</p><div class="shelf" id="drafts"></div><h2 style="margin:26px 0 12px">Bound books</h2></div>
+    <div class="shelf" id="shelf"></div>
+    <p class="note">The first draft and the first three bound books are samples.</p>
+  </section>
+
+  <section class="view" id="v-print" hidden>
+    <div class="panel lockpanel" id="pressLocked">
+      <h2>Printing press</h2>
+      <p>With a press you can print copies of your bound books and sell them. You run the press yourself: ink the type, lay the paper, pull the lever, and bind each run.</p>
+      <div class="actions"><button class="btn primary" id="buyPress">Buy a printing press, 1,000g</button></div>
+      <div class="warn" id="pressWarn"></div>
+    </div>
+    <div class="printgrid" id="pressMain" hidden>
+      <div class="panel">
+        <h2>Print run</h2>
+        <label for="pBook">Book</label>
+        <select id="pBook"></select>
+        <p class="note" id="pInfo"></p>
+        <label>Copies</label>
+        <div class="stepper"><button class="tool" id="cMinus" aria-label="Fewer copies">−</button><output id="cN">5</output><button class="tool" id="cPlus" aria-label="More copies">+</button></div>
+        <table class="mats"><thead><tr><th>Material</th><th>Need</th><th>Have</th><th></th></tr></thead><tbody id="mats"></tbody></table>
+        <div class="prices" id="prices"></div>
+        <div class="actions"><button class="btn primary" id="startPrint">Start printing</button></div>
+        <div class="warn" id="pWarn"></div>
+      </div>
+      <div class="pressbox">
+        <div class="steps" id="stepDots"></div>
+        <div class="pstage">
+          <canvas id="press" width="640" height="400" aria-label="Printing press"></canvas>
+          <canvas id="press3" hidden aria-label="Printing press, 3D"></canvas>
+          <div class="p3ov"><div id="p3label"></div><button class="btn" id="inkDone" hidden>Done (Enter)</button><svg id="gauge" viewBox="0 0 200 120" hidden></svg><div id="p3load"></div></div>
+        </div>
+        <div class="presshint"><b id="stepTitle">The press is ready</b><span id="stepHint">Pick a book and how many copies, then start printing.</span></div>
+        <p class="note" style="margin:6px 0 0;font-size:13px">Press model: "Colonial Printing Press" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim.</p>
+      </div>
+    </div>
+    <div class="panel" id="stockPanel" style="margin-top:22px" hidden>
+      <div class="libhead" style="margin:0 0 6px"><h2 style="margin:0">Printed copies</h2><button class="btn ghost" id="week">Wait a week</button></div>
+      <p class="note">Merchants pay about half a book's value (vanilla barter at around Speech 50). Each title sells at full price for the first few copies a week, then less, so writing new books pays better than flooding one.</p>
+      <div id="stock"></div>
+    </div>
+  </section>
+</main>
+
+<div class="reader" id="reader" hidden role="dialog" aria-label="Reading">
+  <button class="btn ghost close" id="rClose">Close</button>
+  <div class="stage" id="rStage"></div>
+  <div class="pager" id="rPager"></div>
+</div>
+<div id="measure"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const LIMIT=40000, SLOTS=250, PW=340, PH=470;
+const COVERS=[
+ {id:'basicbook01',name:'Knotwork Black',mesh:'Clutter\\Books\\BasicBook01.nif'},
+ {id:'book02lowpoly02',name:'Gilded Spine',mesh:'Clutter\\Books\\Book02LowPoly02.nif'},
+ {id:'book02lowpoly',name:'Weathered Tome',mesh:'Clutter\\Books\\Book02LowPoly.nif'},
+ {id:'basicbook03',name:'Oxblood Corners',mesh:'Clutter\\Books\\BasicBook03.nif (or 03a)'},
+ {id:'basicbook04',name:'Crimson Ledger',mesh:'Clutter\\Books\\BasicBook04.nif (or 04a)'},
+ {id:'basicbook05',name:'Royal Plum',mesh:'Clutter\\Books\\BasicBook05.nif (or 05a)'},
+ {id:'basicbook06',name:"Scholar's Crest",mesh:'Clutter\\Books\\BasicBook06.nif (or 06a)'},
+ {id:'basicbook07',name:'Gilt Frame',mesh:'Clutter\\Books\\BasicBook07.nif (or 07a)'},
+ {id:'book02mg03lowpoly',name:'Arcane Star',mesh:'Clutter\\Books\\Book02MG03LowPoly.nif'}];
+const DYES=[{name:'Original',c:null,sw:'linear-gradient(135deg,#6b4a2a,#2f2216)'},{name:'Oxblood',c:[.30,.075,.065]},{name:'Forest',c:[.13,.20,.12]},{name:'Midnight',c:[.10,.13,.22]},{name:'Ebony',c:[.085,.078,.072]},{name:'Saddle',c:[.40,.27,.16]}];
+const $=s=>document.getElementById(s);
+const SAMPLE=`<font size='32'>Chapter One</font>
+<p align='center'><i>On the Roads of the North</i></p>
+Any fool can walk from Riverwood to Whiterun. Plenty of fools do, and most of them arrive. This book is not for them. It is for the courier with a satchel of letters, three days of dried venison, and a jarl who expects an answer by Morndas.
+
+I have carried post across Skyrim for eleven winters. In that time I have been robbed twice, chased by a frost troll once, and proposed to by a Riften fishmonger who mistook my sealed letters for poetry. I tell you this so you understand that the advice in these pages was paid for.
+
+<b>First, the roads themselves.</b> The stone roads the Empire laid are still the safest way to travel, but they are not safe. Bandits know where travellers walk. Keep to the stone in daylight, and leave it at dusk for a farmhouse or an inn. A courier who arrives a day late is scolded. A courier who never arrives is replaced.
+
+<b>Second, the weather.</b> The Pale will kill you more surely than any bandit. If the wind turns and the snow comes sideways, stop. Find rock to put at your back and a fire to put in front of you. The letter will keep. Your fingers will not.
+
+<b>Third, the people.</b> Innkeepers hear everything. Buy a mead, ask about the road ahead, and listen more than you speak. Guards are less useful; they will tell you the road is safe because they were ordered to.
+[pagebreak]
+<font size='32'>Chapter Two</font>
+<p align='center'><i>Where Not to Sleep</i></p>
+Never sleep in a barrow, however cold the night. I knew a courier who did. The draugr did not read his letters, but they did not let him leave either.
+
+Never sleep in an abandoned mine without first shouting into it. If something shouts back, keep walking.`;
+const LIB_SAMPLES=[
+ {title:'Sweetrolls I Have Known',author:'A Hungry Traveller',cover:5,dye:0,text:`<p align='center'><i>A memoir in pastry</i></p>\nThe finest sweetroll in Skyrim is baked in Riverwood, and I will hear no argument. The second finest was stolen from me outside Falkreath by a guard who asked whether anyone had taken it. Someone had.\n\nThis small book records every sweetroll I have eaten in twelve years of wandering, with notes on icing, crumb and the honesty of the seller.\n\n<b>Whiterun.</b> Dense and sweet, with icing thick enough to stop an arrow. The baker would not tell me her secret. I suspect butter, and a great deal of it.\n\n<b>Solitude.</b> Elegant, small and expensive, like everything else in Solitude. The icing had a hint of lavender. I was charged extra for the hint.\n\n<b>Windhelm.</b> Frozen solid. I am told this is a regional style.`},
+ {title:'A Hunter\'s Notes on the Reach',author:'Dragonborn',cover:2,dye:2,text:`The Reach is cruel to hunters who expect it to be kind. The game is wary, the cliffs are steep, and the Forsworn take a dim view of strangers with bows.\n\nKeep to the river valleys. Elk come down to drink at first light, and the water hides your footsteps. Never follow a wounded deer into the hills above Markarth.\n\nGoats are the true lords of the Reach. They stand on ledges no sensible creature would climb and watch you with open contempt. Their meat is tough, their hide is good, and their horns sell well in Markarth.\n\nIf you hear a hagraven, leave. Whatever you were hunting is no longer worth it.`},
+ {title:'Notes from the Throat of the World',author:'Dragonborn',cover:8,dye:3,text:`Seven thousand steps. I counted them on the way up, lost count on the way down, and now believe there are rather more than seven thousand.\n\nThe Greybeards say little. When they do speak, the walls shake. I have learned to bring tea.\n\nPilgrims leave offerings at the shrines along the path: coins, bread, the occasional boot. I do not know who takes the boots.\n\nNear the top the air grows thin and the wind tastes of snow that has never melted. From there you can see the whole of Skyrim laid out below like a map, and every road you have ever walked looks very small.`}];
+
+const SEED_TITLE="A Courier's Guide to the Roads";
+let state={title:SEED_TITLE,author:'Dragonborn',text:SAMPLE,cover:1,dye:0,lib:LIB_SAMPLES.slice(),
+  drafts:[{id:'d1',title:SEED_TITLE,author:'Dragonborn',text:SAMPLE,saved:Date.now()}],cur:'d1',
+  gold:1500,press:false,inv:{paper:4,ink:3,charcoal:1,strips:3,leather:1},stock:[],xp:0,sold:{},everSold:{}};
+try{const s=JSON.parse(localStorage.getItem('hq-draft')||'null');if(s&&typeof s.text==='string'){Object.assign(state,{title:s.title,author:s.author,text:s.text,cover:s.cover|0,dye:s.dye|0});if(Array.isArray(s.lib))state.lib=s.lib;if(Array.isArray(s.drafts)){state.drafts=s.drafts;state.cur=s.cur||null}
+  ['gold','press','inv','stock','xp','sold','everSold'].forEach(k=>{if(s[k]!==undefined)state[k]=s[k]})}}catch(e){}
+const save=()=>{try{localStorage.setItem('hq-draft',JSON.stringify(state))}catch(e){}};
+
+/* ---------- Skyrim-style text: tags, tokens, pagination ---------- */
+const TAG=/<\/?(b|i|u)>|<p\s+align\s*=\s*['"]?(center|left|right)['"]?\s*>|<\/p>|<font\s+size\s*=\s*['"]?(\d+)['"]?\s*>|<\/font>|<br\s*\/?>|\[pagebreak\]/gi;
+const visible=t=>t.replace(TAG,'');
+function tokenize(t,title,author){
+  const out=[];const st={b:0,i:0,u:0,size:20,align:'justify'};
+  const push=(w,o)=>out.push(Object.assign({t:'w',s:w,b:st.b,i:st.i,u:st.u,size:st.size,align:st.align},o||{}));
+  if(title!==undefined){
+    out.push({t:'w',s:'',size:20,align:'center',sp:1});
+    title.split(/\s+/).filter(Boolean).forEach(w=>out.push({t:'w',s:w,size:38,align:'center',b:0,i:0}));
+    out.push({t:'para'});out.push({t:'para'});
+    ('by '+(author||'Anonymous')).split(/\s+/).forEach(w=>out.push({t:'w',s:w,size:20,align:'center',i:1}));
+    out.push({t:'brk'});
+  }
+  let last=0;TAG.lastIndex=0;let m;
+  const text=s=>{s.split('\n').forEach((line,k)=>{if(k>0){out.push({t:'para'});if(st.align!=='justify'&&!st.pEl)st.align='justify'}line.split(/[ \t]+/).filter(Boolean).forEach(w=>push(w))})};
+  while((m=TAG.exec(t))){
+    text(t.slice(last,m.index));last=TAG.lastIndex;const g=m[0].toLowerCase();
+    if(m[1]){st[m[1].toLowerCase()]=g[1]==='/'?0:1}
+    else if(m[2]){st.align=m[2].toLowerCase();st.pEl=1;out.push({t:'para'})}
+    else if(g==='</p>'){st.align='justify';st.pEl=0}
+    else if(m[3]){st.size=+m[3]}
+    else if(g==='</font>'){st.size=20}
+    else if(g.startsWith('<br')){out.push({t:'para'})}
+    else out.push({t:'brk'});
+  }
+  text(t.slice(last));return out;
+}
+function build(el,tok,a,b){
+  el.textContent='';let p=null,span=null,key='';
+  for(let k=a;k<b;k++){const x=tok[k];
+    if(x.t==='para'){if(p&&!p.childNodes.length)p.appendChild(document.createElement('br'));p=null;continue}
+    if(x.t!=='w')continue;
+    if(!p){p=document.createElement('p');p.style.textAlign=x.align==='justify'?'justify':x.align;el.appendChild(p);span=null;key=''}
+    if(x.sp){p.style.marginTop='150px';continue}
+    const kk=[x.b,x.i,x.u,x.size].join();
+    if(kk!==key||!span){span=document.createElement('span');key=kk;if(x.b)span.style.fontWeight='bold';if(x.i)span.style.fontStyle='italic';if(x.u)span.style.textDecoration='underline';if(x.size!==20){span.style.fontSize=(x.size*.75)+'px';span.style.lineHeight='1.15'}p.appendChild(span)}
+    span.appendChild(document.createTextNode(x.s+' '));
+  }
+}
+const meas=document.createElement('div');meas.className='page';$('measure').appendChild(meas);
+function paginate(tok){
+  const pages=[];let s=0;const n=tok.length;
+  while(s<n){
+    while(s<n&&(tok[s].t==='para'||tok[s].t==='brk')){s++}
+    if(s>=n)break;
+    let lim=s;while(lim<n&&tok[lim].t!=='brk')lim++;
+    let lo=s+1,hi=lim,best=s+1;
+    const fits=e=>{build(meas,tok,s,e);return meas.scrollHeight<=meas.clientHeight};
+    if(fits(hi))best=hi;else{while(lo<=hi){const m=(lo+hi)>>1;if(fits(m)){best=m;lo=m+1}else hi=m-1}}
+    pages.push([s,best]);s=best;
+  }
+  return pages.length?pages:[[0,0]];
+}
+
+/* ---------- Book view (spread + page-turn) ---------- */
+function Book(stage,pager){
+  const self={tok:[],pages:[],i:0,busy:0};
+  const spread=document.createElement('div');spread.className='spread';stage.appendChild(spread);
+  pager.innerHTML='<button aria-label="Previous page">‹</button><span></span><button aria-label="Next page">›</button>';
+  const [bp,lab,bn]=pager.children;
+  const two=()=>stage.clientWidth>=560;
+  const mk=(k,side)=>{const d=document.createElement('div');d.className='page '+side;
+    if(k<0||k>=self.pages.length){d.classList.add('blank');return d}
+    build(d,self.tok,...self.pages[k]);
+    if(k>0){const pn=document.createElement('div');pn.className='pn';pn.textContent=k+1;d.appendChild(pn)}return d};
+  const step=()=>two()?2:1;
+  function draw(){
+    if(!stage.clientWidth)return;
+    spread.textContent='';
+    if(two()){spread.append(mk(self.i,'l'),mk(self.i+1,'r'))}else spread.append(mk(self.i,'r'));
+    const w=two()?PW*2:PW;const sc=Math.min(1.25,(stage.clientWidth-8)/w);
+    spread.style.transform=`scale(${sc})`;stage.style.height=(PH*sc+6)+'px';
+    const last=Math.min(self.pages.length,self.i+step());
+    lab.textContent=two()&&last>self.i+1?`Pages ${self.i+1}–${last} of ${self.pages.length}`:`Page ${self.i+1} of ${self.pages.length}`;
+    bp.disabled=self.i<=0;bn.disabled=self.i+step()>=self.pages.length;
+    gi.maxLength=self.pages.length>99?3:2;
+  }
+  function turn(dir){
+    if(self.busy)return;const st=step();const ni=self.i+dir*st;
+    if(ni<0||ni>=self.pages.length)return;
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(!two()||reduce||!spread.animate){self.i=ni;draw();return}
+    self.busy=1;
+    // Two halves, no backface tricks: the old page folds up to the spine, then the new page unfolds from it.
+    const f=dir>0?mk(self.i+1,'r'):mk(self.i,'l'), bk=dir>0?mk(ni,'l'):mk(ni+1,'r');
+    f.classList.add('leaf');bk.classList.add('leaf');
+    f.style.left=dir>0?PW+'px':'0';bk.style.left=dir>0?'0':PW+'px';
+    f.style.transformOrigin=dir>0?'left center':'right center';bk.style.transformOrigin=dir>0?'right center':'left center';
+    if(dir>0)spread.children[1].replaceWith(mk(ni+1,'r'));else spread.children[0].replaceWith(mk(ni,'l'));
+    const shade=document.createElement('div');shade.className='turnshade';shade.style.left=dir>0?PW+'px':'0';
+    spread.append(shade,f,bk);
+    const P='perspective(1600px) ',H=350,s1=dir>0?-90:90;
+    f.animate([{transform:P+'rotateY(0deg)'},{transform:P+`rotateY(${s1}deg)`}],{duration:H,easing:'cubic-bezier(.5,0,.9,.6)',fill:'forwards'});
+    shade.animate([{opacity:.9},{opacity:0}],{duration:H*2,fill:'forwards'});
+    const fs=document.createElement('div');fs.className='foldshade';f.appendChild(fs);
+    fs.animate([{opacity:0},{opacity:.8}],{duration:H,fill:'forwards'});
+    const bs=document.createElement('div');bs.className='foldshade';bk.appendChild(bs);
+    bs.animate([{opacity:.8},{opacity:0}],{duration:H,delay:H,fill:'both'});
+    bk.animate([{transform:P+`rotateY(${-s1}deg)`},{transform:P+'rotateY(0deg)'}],{duration:H,delay:H,easing:'cubic-bezier(.1,.4,.5,1)',fill:'both'}).onfinish=()=>{self.i=ni;self.busy=0;draw()};
+  }
+  bp.onclick=()=>turn(-1);bn.onclick=()=>turn(1);
+  const go=document.createElement('label');go.className='goto';go.textContent='Page ';
+  const gi=document.createElement('input');gi.type='text';gi.inputMode='numeric';gi.maxLength=2;gi.setAttribute('aria-label','Go to page number');
+  go.appendChild(gi);pager.after(go);
+  const jump=()=>{const n=parseInt(gi.value,10);if(!n||self.busy)return;
+    const k=Math.max(0,Math.min(self.pages.length-1,n-1));self.i=k-(k%step());draw();gi.select()};
+  gi.addEventListener('input',()=>{gi.value=gi.value.replace(/\D/g,'')});
+  gi.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')jump()});
+  gi.addEventListener('change',jump);
+  spread.onclick=e=>{const r=spread.getBoundingClientRect();turn(e.clientX>r.left+r.width/2?1:-1)};
+  self.set=(tok,pages,keep)=>{self.tok=tok;self.pages=pages;if(!keep)self.i=0;const st=step();self.i=Math.min(self.i-(self.i%st),Math.max(0,pages.length-1-((pages.length-1)%st)));draw()};
+  self.turn=turn;self.draw=draw;
+  new ResizeObserver(()=>{if(!self.busy)draw()}).observe(stage);
+  return self;
+}
+
+/* ---------- Writing desk ---------- */
+const deskBook=Book($('deskStage'),$('deskPager'));
+const tTitle=$('title'),tAuth=$('author'),ed=$('text');
+tTitle.value=state.title;tAuth.value=state.author;
+let timer=0,curPages=0,srcMode=false;
+document.execCommand('defaultParagraphSeparator',false,'div');
+/* markup -> editor blocks */
+function inline(el,str){
+  // only <b> and <i> become formatting; every other tag is dropped, all text goes in as plain text
+  const re=/<(\/?)(b|i)>|<[^>]*>/gi;let last=0,m,cur=el;const stack=[el];
+  const txt=t=>{if(t)cur.appendChild(document.createTextNode(t))};
+  while((m=re.exec(str))){txt(str.slice(last,m.index));last=re.lastIndex;
+    if(m[2]){const tg=m[2].toLowerCase();if(!m[1]){const n=document.createElement(tg);cur.appendChild(n);stack.push(n);cur=n}else if(stack.length>1&&cur.tagName.toLowerCase()===tg){stack.pop();cur=stack[stack.length-1]}}}
+  txt(str.slice(last));
+}
+function load(markup){
+  ed.textContent='';
+  const lines=markup.replace(/\r/g,'').replace(/\s*\[pagebreak\]\s*/gi,'\n[pagebreak]\n').split('\n');
+  let center=false;
+  for(let line of lines){
+    const d=document.createElement('div');
+    if(/^\[pagebreak\]$/i.test(line.trim())){d.className='pb';d.contentEditable='false';d.textContent='Page break';ed.appendChild(d);continue}
+    const open=/<p\s+align\s*=\s*['"]?center['"]?\s*>/i.test(line),close=/<\/p>/i.test(line);
+    if(open)center=true;
+    if(center)d.classList.add('c');
+    const fm=line.match(/<font\s+size\s*=\s*['"]?(\d+)['"]?\s*>/i);if(fm&&+fm[1]>=28)d.classList.add('h');
+    if(close)center=false;
+    inline(d,line);if(!d.textContent)d.appendChild(document.createElement('br'));ed.appendChild(d);
+  }
+  if(!ed.firstChild){const d=document.createElement('div');d.appendChild(document.createElement('br'));ed.appendChild(d)}
+}
+/* editor -> markup */
+function inl(n){let o='';
+  n.childNodes.forEach(c=>{
+    if(c.nodeType===3){o+=c.nodeValue.replace(/ /g,' ');return}
+    if(c.nodeType!==1)return;const t=c.tagName,st=c.style||{};
+    if(t==='BR'){return}
+    let inner=inl(c);
+    const b=t==='B'||t==='STRONG'||+st.fontWeight>=600||st.fontWeight==='bold',i=t==='I'||t==='EM'||st.fontStyle==='italic';
+    if(i)inner='<i>'+inner+'</i>';if(b)inner='<b>'+inner+'</b>';
+    if(t==='DIV'||t==='P')inner+='\n';o+=inner});
+  return o}
+function serialize(){
+  const out=[];let loose=null;
+  const flush=()=>{if(loose!==null){out.push(loose);loose=null}};
+  ed.childNodes.forEach(n=>{
+    if(n.nodeType===1&&(n.tagName==='DIV'||n.tagName==='P')){
+      flush();
+      if(n.classList.contains('pb')){out.push('[pagebreak]');return}
+      inl(n).replace(/\n$/,'').split('\n').forEach(t=>{
+        if(n.classList.contains('h'))t=t?"<font size='32'>"+t+'</font>':t;
+        if(n.classList.contains('c'))t="<p align='center'>"+t+'</p>';
+        out.push(t)});
+    }else{const t=n.nodeType===3?n.nodeValue:(n.tagName==='BR'?'':inl({childNodes:[n]}));loose=(loose||'')+t}
+  });flush();return out.join('\n');
+}
+function syncFromEditor(){
+  state.text=srcMode?ed.innerText.replace(/\n$/,''):serialize();
+  $('warn').textContent='';updSave();clearTimeout(timer);timer=setTimeout(()=>refresh(true),250);
+}
+function refresh(keep){
+  const v=visible(state.text);const n=v.length;
+  $('chars').textContent=n.toLocaleString();$('words').textContent=(v.match(/\S+/g)||[]).length.toLocaleString();
+  $('meter').firstElementChild.style.width=Math.min(100,n/LIMIT*100)+'%';$('meter').classList.toggle('full',n>=LIMIT);
+  const tok=tokenize(state.text,state.title||'Untitled',state.author);const pages=paginate(tok);curPages=pages.length;
+  $('pages').textContent=pages.length;deskBook.set(tok,pages,keep);save();updSave();
+}
+function setText(markup){state.text=markup;if(srcMode)ed.textContent=markup;else load(markup);refresh()}
+const room=()=>LIMIT-visible(state.text).length;
+ed.addEventListener('beforeinput',e=>{
+  if(!/^insert/.test(e.inputType)||e.inputType==='insertParagraph')return;
+  const add=(e.data||'').length;if(add>room()){e.preventDefault();flashWarn('That would go past the 40,000-character limit.')}
+});
+ed.addEventListener('paste',e=>{
+  e.preventDefault();let t=(e.clipboardData.getData('text/plain')||'').replace(/\r/g,'');
+  const r=room();if(t.length>r){t=t.slice(0,Math.max(0,r));flashWarn('Pasted text was cut at the 40,000-character limit.')}
+  if(t)document.execCommand('insertText',false,t);
+});
+ed.addEventListener('input',e=>{
+  if(!srcMode&&e.inputType==='insertParagraph'){const b=curBlock();if(b){b.classList.remove('h');if(b.classList.contains('pb')){b.className='';b.removeAttribute('contenteditable')}}}
+  syncFromEditor();updateTools();
+});
+[tTitle,tAuth].forEach(el=>el.addEventListener('input',()=>{state.title=tTitle.value;state.author=tAuth.value;updSave();clearTimeout(timer);timer=setTimeout(()=>refresh(true),250)}));
+/* ---------- Drafts ---------- */
+const curDraft=()=>state.drafts.find(d=>d.id===state.cur);
+const isEmpty=()=>!visible(state.text).trim()&&!state.title.trim();
+function isDirty(){const d=curDraft();if(!d)return !isEmpty();return d.title!==state.title||d.author!==state.author||d.text!==state.text}
+function updSave(){const el=$('saveState'),d=curDraft();
+  if(isDirty()){el.textContent='Unsaved changes';el.className='dirty'}
+  else if(d){el.textContent='Saved '+new Date(d.saved).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});el.className=''}
+  else{el.textContent='';el.className=''}}
+function saveDraft(quiet){
+  if(isEmpty())return false;
+  let d=curDraft();if(!d){d={id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};state.drafts.unshift(d);state.cur=d.id}
+  Object.assign(d,{title:state.title,author:state.author,text:state.text,saved:Date.now()});
+  save();updSave();if(!quiet)toast(`Saved "${state.title||'Untitled'}" to your drafts`);return true}
+function loadDesk(t,a,x,id){state.cur=id||null;state.title=t;state.author=a;tTitle.value=t;tAuth.value=a;setText(x)}
+function leaveCurrent(){ // never lose writing: keep it as a draft before switching away
+  if(isDirty()&&saveDraft(true))toast(`Saved "${state.title||'Untitled'}" to your drafts`)}
+$('saveDraft').onclick=()=>{if(!saveDraft())flashWarn('Nothing to save yet.')};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!$('v-desk').hidden)saveDraft()}});
+function flashWarn(m){$('warn').textContent=m;$('meter').classList.add('full');setTimeout(()=>{if(visible(state.text).length<LIMIT)$('meter').classList.remove('full')},900)}
+function curBlock(){const sel=getSelection();if(!sel.rangeCount)return null;let n=sel.getRangeAt(0).startContainer;
+  if(!ed.contains(n))return null;while(n&&n.parentNode!==ed)n=n.parentNode;return n&&n.nodeType===1?n:null}
+function selBlocks(){const sel=getSelection();if(!sel.rangeCount)return[];const r=sel.getRangeAt(0);
+  return [...ed.children].filter(b=>!b.classList.contains('pb')&&r.intersectsNode(b))}
+function updateTools(){
+  const inEd=ed.contains(getSelection().anchorNode)&&!srcMode;const b=inEd?curBlock():null;
+  const st={b:inEd&&document.queryCommandState('bold'),i:inEd&&document.queryCommandState('italic'),h:!!(b&&b.classList.contains('h')),c:!!(b&&b.classList.contains('c'))};
+  document.querySelectorAll('.tool').forEach(t=>{const k=t.dataset.t;if(k in st)t.setAttribute('aria-pressed',st[k]);if(k!=='src')t.disabled=srcMode});
+}
+document.addEventListener('selectionchange',updateTools);
+document.querySelectorAll('.tool').forEach(btn=>{
+  btn.addEventListener('mousedown',e=>e.preventDefault());
+  btn.onclick=()=>{const k=btn.dataset.t;
+    if(k==='src'){srcMode=!srcMode;btn.setAttribute('aria-pressed',srcMode);ed.classList.toggle('src',srcMode);
+      if(srcMode)ed.textContent=state.text;else load(state.text);updateTools();ed.focus();return}
+    if(!ed.contains(getSelection().anchorNode)){ed.focus()}
+    if(k==='b'||k==='i'){document.execCommand(k==='b'?'bold':'italic')}
+    else if(k==='h'||k==='c'){const bs=selBlocks();if(!bs.length){const c=curBlock();if(c)bs.push(c)}
+      const on=!bs.every(b=>b.classList.contains(k));bs.forEach(b=>b.classList.toggle(k,on))}
+    else if(k==='pb'){
+      const c=curBlock()||ed.lastElementChild;const pb=document.createElement('div');pb.className='pb';pb.contentEditable='false';pb.textContent='Page break';
+      const nx=document.createElement('div');nx.appendChild(document.createElement('br'));
+      c.after(pb,nx);const r=document.createRange();r.setStart(nx,0);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+    syncFromEditor();updateTools()}});
+load(state.text);
+$('newDraft').onclick=()=>{leaveCurrent();loadDesk('',tAuth.value||'Dragonborn','',null);tTitle.focus()};
+$('toBind').onclick=()=>show('bind');$('toPrev').onclick=()=>show('prev');$('backDesk').onclick=()=>show('desk');
+
+/* ---------- Tabs ---------- */
+function show(v){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
+  ['desk','prev','bind','lib','print'].forEach(k=>$('v-'+k).hidden=k!==v);
+  if(v==='print'){renderPrint();P3.show(true)}else P3.show(false);
+  if(v==='bind'){fillBind();G.start()}else G.stop();
+  if(v==='lib')renderLib();if(v==='prev'){$('prevNote').textContent=`${state.title||'Untitled'} · ${visible(state.text).length.toLocaleString()} characters · ${curPages} pages`;deskBook.draw()}
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+
+/* ---------- 3D covers ---------- */
+const G={ok:false,run:false,start(){},stop(){}};
+function fillBind(){
+  $('bTitle').textContent=state.title||'Untitled';$('bAuthor').textContent=state.author||'Anonymous';
+  $('bLen').textContent=`${visible(state.text).length.toLocaleString()} characters, ${curPages} pages`;
+  const c=COVERS[state.cover],dy=DYES[state.dye];$('bCover').textContent=c.name;$('bMesh').textContent=c.mesh;$('bDye').textContent=dy.name;
+  $('cName').textContent=c.name;$('cIdx').textContent=`Cover ${state.cover+1} of ${COVERS.length} · ${dy.name}`;$('dyeName').textContent=dy.name;
+  document.querySelectorAll('#strip button').forEach((b,k)=>b.setAttribute('aria-pressed',k===state.cover));
+  document.querySelectorAll('#dyes button').forEach((b,k)=>b.setAttribute('aria-checked',k===state.dye));
+  const full=state.lib.length>=SLOTS,empty=!visible(state.text).trim();
+  $('bindBtn').disabled=full||empty;$('bindWarn').textContent=full?'All 250 book slots are used.':empty?'Write something first.':'';
+}
+$('strip').innerHTML=COVERS.map((c,k)=>`<button aria-label="${c.name}" data-k="${k}"><img alt=""></button>`).join('');
+const pick=()=>{G.setCover&&G.setCover(state.cover,state.dye);fillBind();save()};
+$('strip').onclick=e=>{const b=e.target.closest('button');if(b){state.cover=+b.dataset.k;pick()}};
+$('cPrev').onclick=()=>{state.cover=(state.cover+COVERS.length-1)%COVERS.length;pick()};
+$('cNext').onclick=()=>{state.cover=(state.cover+1)%COVERS.length;pick()};
+$('dyes').innerHTML=DYES.map((d,k)=>`<button role="radio" aria-label="${d.name}" title="${d.name}" data-k="${k}" style="background:${d.c?`rgb(${d.c.map(v=>Math.round(Math.min(1,v*1.6)*255)).join()})`:d.sw}"></button>`).join('');
+$('dyes').onclick=e=>{const b=e.target.closest('button');if(b){state.dye=+b.dataset.k;pick();G.refreshStrip&&G.refreshStrip()}};
+$('bindBtn').onclick=()=>{
+  if(state.lib.length>=SLOTS)return;
+  state.lib.push({title:state.title||'Untitled',author:state.author||'Anonymous',cover:state.cover,dye:state.dye,text:state.text});
+  toast(`Bound "${state.title||'Untitled'}" in ${DYES[state.dye].c?DYES[state.dye].name+' ':''}${COVERS[state.cover].name}: slot ${state.lib.length} of ${SLOTS}`);
+  state.drafts=state.drafts.filter(d=>d.id!==state.cur); // it's a finished book now
+  loadDesk('',state.author||'Dragonborn','',null);
+  save();updateCount();show('lib');
+};
+
+(async function init3D(){
+  if(!window.THREE){$('loading').textContent='3D preview needs WebGL.';return}
+  const canvas=$('gl');let R;
+  try{R=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true})}catch(e){$('loading').textContent='3D preview needs WebGL.';return}
+  R.outputEncoding=THREE.sRGBEncoding;R.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,1,500);cam.position.set(0,0,78);
+  scene.add(new THREE.HemisphereLight(0xfff1dc,0x2a1a0e,.75));
+  const key=new THREE.DirectionalLight(0xffd7a0,1.25);key.position.set(-30,35,60);scene.add(key);
+  const rim=new THREE.DirectionalLight(0x9fb4ff,.35);rim.position.set(40,-10,-40);scene.add(rim);
+  const pivot=new THREE.Group();scene.add(pivot);
+  const res=await fetch('assets/books.json');const total=+res.headers.get('content-length')||0;
+  const reader=res.body&&res.body.getReader?res.body.getReader():null;let txt;
+  if(reader){const chunks=[];let got=0;for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;$('loading').textContent=`Loading the vanilla covers… ${Math.round(got/1024)} KB`}txt=new TextDecoder().decode(await new Blob(chunks).arrayBuffer())}else txt=await res.text();
+  const data=JSON.parse(txt);
+  const TL=new THREE.TextureLoader();const texCache={};
+  const tex=(n,color)=>texCache[n]||(texCache[n]=new Promise(ok=>TL.load('assets/'+n+'.jpg',t=>{t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;if(color)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;ok(t)},undefined,()=>ok(null))));
+  const paper=new THREE.MeshStandardMaterial({map:await tex('largebookpaper01',1),normalMap:await tex('largebookpaper01_n'),roughness:.95});
+  const models=[];
+  for(const c of COVERS){
+    const d=data[c.id];const g=new THREE.Group();
+    const mat=new THREE.MeshStandardMaterial({map:await tex(d.tex,1),normalMap:await tex(d.tex+'_n'),roughness:.72,metalness:.05});
+    mat.normalScale.set(.9,-.9);g.userData.mat=mat;g.userData.base=mat.map;
+    for(const p of d.parts){
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(p.p,3));
+      if(p.n.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(p.n,3));else geo.computeVertexNormals();
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(p.uv,2));geo.setIndex(p.i);
+      g.add(new THREE.Mesh(geo,p.paper?paper:mat));
+    }
+    const box=new THREE.Box3().setFromObject(g);const ctr=box.getCenter(new THREE.Vector3());g.position.sub(ctr);
+    const wrap=new THREE.Group();wrap.add(g);wrap.userData.h=box.max.y-box.min.y;models.push(wrap);
+  }
+  const dyed={};
+  function dyeTex(k,d){
+    const g=models[k].children[0],base=g.userData.base;if(!DYES[d].c||!base)return base;
+    const key=k+'|'+d;if(dyed[key])return dyed[key];
+    const im=base.image,cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;
+    const cx=cv.getContext('2d');cx.drawImage(im,0,0);const id=cx.getImageData(0,0,cv.width,cv.height),px=id.data;
+    const lin=v=>Math.pow(v/255,2.2),srgb=v=>Math.round(255*Math.pow(Math.min(1,Math.max(0,v)),1/2.2));
+    const n=px.length/4,L=new Float32Array(n),G2=new Float32Array(n);let sum=0,cnt=0;
+    for(let i=0;i<n;i++){const r=px[i*4]/255,gg=px[i*4+1]/255,b=px[i*4+2]/255,mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),s=mx?(mx-mn)/mx:0;
+      let h=0;if(mx>mn){h=mx===r?((gg-b)/(mx-mn))%6:mx===gg?(b-r)/(mx-mn)+2:(r-gg)/(mx-mn)+4;h*=60;if(h<0)h+=360}
+      const gold=(h>22&&h<65?1:0)*Math.min(1,Math.max(0,(s-.25)*5))*Math.min(1,Math.max(0,(mx-.30)*4));
+      G2[i]=gold;L[i]=.2126*lin(px[i*4])+.7152*lin(px[i*4+1])+.0722*lin(px[i*4+2]);if(gold<.5){sum+=L[i];cnt++}}
+    const mean=sum/Math.max(1,cnt),c=DYES[d].c.map(v=>Math.pow(v,2.2)),cl=.2126*c[0]+.7152*c[1]+.0722*c[2];
+    for(let i=0;i<n;i++){const f=L[i]/mean,gm=G2[i];
+      for(let j=0;j<3;j++){const t=(c[j]*.7+cl*.3)*f;px[i*4+j]=Math.round(px[i*4+j]*gm+srgb(t)*(1-gm))}}
+    cx.putImageData(id,0,0);const t=new THREE.CanvasTexture(cv);t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
+    return dyed[key]=t;
+  }
+  let cur=null,yaw=-.35,tYaw=-.35,drag=null,last=performance.now(),idle=0;
+  G.setCover=(k,d)=>{if(cur)pivot.remove(cur);cur=models[k];const m=cur.children[0].userData.mat;m.map=dyeTex(k,d|0);m.needsUpdate=true;pivot.add(cur);const s=24/cur.userData.h;cur.scale.setScalar(s)};
+  const thumbCache={};
+  G.thumb=(k,d)=>{const key=k+'|'+(d|0);if(thumbCache[key])return thumbCache[key];
+    const prevCur=cur,prevRot=pivot.rotation.clone();R.setSize(200,250,false);cam.aspect=.8;cam.updateProjectionMatrix();
+    G.setCover(k,d);pivot.rotation.set(.12,-.45,0);R.render(scene,cam);thumbCache[key]=canvas.toDataURL('image/png');
+    if(prevCur){G.setCover(models.indexOf(prevCur),state.dye)}pivot.rotation.copy(prevRot);size();return thumbCache[key]};
+  G.refreshStrip=()=>document.querySelectorAll('#strip img').forEach((im,k)=>im.src=G.thumb(k,state.dye));
+  G.makeCover=(k,d)=>{const src=models[k].children[0],c=src.clone(true),m=src.userData.mat.clone();m.map=dyeTex(k,d|0);
+    c.traverse(o=>{if(o.isMesh&&o.material===src.userData.mat)o.material=m});c.position.set(0,0,0);return c};
+  const size=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
+  // thumbnails
+  G.setCover(state.cover,state.dye);G.refreshStrip();
+  G.setCover(state.cover,state.dye);$('loading').remove();G.ok=true;renderLib();size();
+  canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:yaw};canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing'});
+  canvas.addEventListener('pointermove',e=>{if(drag){tYaw=drag.y+(e.clientX-drag.x)/120;idle=0}});
+  canvas.addEventListener('pointerup',()=>{drag=null;canvas.style.cursor='grab'});
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function loop(t){if(!G.run)return;const dt=Math.min(.05,(t-last)/1000);last=t;idle+=dt;
+    if(!drag&&idle>2.5&&!reduce)tYaw=-.35+Math.sin((idle-2.5)*.45)*.55;
+    yaw+=(tYaw-yaw)*Math.min(1,dt*6);pivot.rotation.set(.08,yaw,0);size();R.render(scene,cam);requestAnimationFrame(loop)}
+  G.start=()=>{if(G.run)return;G.run=true;last=performance.now();requestAnimationFrame(loop)};
+  G.stop=()=>{G.run=false};
+  if(!$('v-bind').hidden)G.start();
+})().catch(e=>{const l=$('loading');if(l)l.textContent='Could not load the covers: '+e.message});
+
+/* ---------- Library + reader ---------- */
+const rBook=Book($('rStage'),$('rPager'));
+function updateCount(){$('libCount').textContent=`(${state.lib.length})`;$('slotTxt').textContent=`${state.lib.length} / ${SLOTS}`;$('slotMeter').firstElementChild.style.width=(state.lib.length/SLOTS*100)+'%'}
+function renderDrafts(){
+  const box=$('drafts');box.textContent='';
+  if(!state.drafts.length){const p=document.createElement('p');p.className='note';p.style.gridColumn='1/-1';p.textContent='No saved drafts. Use Save book on the writing desk.';box.appendChild(p);return}
+  state.drafts.forEach(d=>{
+    const c=document.createElement('div');c.className='card';
+    const h=document.createElement('h3');h.textContent=d.title||'Untitled';
+    const ex=document.createElement('p');ex.className='excerpt';ex.textContent=visible(d.text).replace(/\s+/g,' ').trim().slice(0,220)||'(no text yet)';
+    const m=document.createElement('p');m.textContent=`${visible(d.text).length.toLocaleString()} characters · saved ${new Date(d.saved).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}${d.id===state.cur?' · open on the desk':''}`;
+    const row=document.createElement('div');row.className='row2';
+    const o=document.createElement('button');o.className='btn';o.textContent='Open';
+    o.onclick=()=>{if(d.id!==state.cur){leaveCurrent();loadDesk(d.title,d.author,d.text,d.id)}show('desk')};
+    const del=document.createElement('button');del.className='btn ghost';del.textContent='Delete';
+    del.onclick=()=>{if(!del.dataset.arm){del.dataset.arm=1;del.textContent='Delete? Yes';del.classList.add('danger');setTimeout(()=>{if(del.isConnected){delete del.dataset.arm;del.textContent='Delete';del.classList.remove('danger')}},3000);return}
+      state.drafts=state.drafts.filter(x=>x.id!==d.id);if(state.cur===d.id)state.cur=null;save();updSave();renderDrafts();toast(`Deleted the draft "${d.title||'Untitled'}"`)};
+    row.append(o,del);c.append(h,ex,m,row);box.appendChild(c)});
+}
+function renderLib(){
+  updateCount();renderDrafts();const shelf=$('shelf');shelf.textContent='';
+  state.lib.forEach((b,k)=>{
+    const c=document.createElement('div');c.className='card';
+    const th=document.createElement('div');th.className='thumb';
+    if(G.thumb){const im=document.createElement('img');im.alt='';im.src=G.thumb(b.cover,b.dye);th.appendChild(im)}
+    const h=document.createElement('h3');h.textContent=b.title;
+    const p=document.createElement('p');p.textContent=`by ${b.author} · ${DYES[b.dye|0].c?DYES[b.dye|0].name+' ':''}${COVERS[b.cover].name} · ${visible(b.text).length.toLocaleString()} characters`;
+    const btn=document.createElement('button');btn.className='btn ghost';btn.textContent='Read';btn.onclick=()=>openBook(b);
+    const pr=document.createElement('button');pr.className='btn ghost';pr.textContent='Print';pr.onclick=()=>{P.book=k;show('print')};
+    const row=document.createElement('div');row.className='row2';row.append(btn,pr);
+    const v=document.createElement('p');v.textContent=`Worth ${bookValue(b,'Good')}g a copy`;
+    c.append(th,h,p,v,row);shelf.appendChild(c);
+  });
+}
+function openBook(b){$('reader').hidden=false;const tok=tokenize(b.text,b.title,b.author);rBook.set(tok,paginate(tok));$('rClose').focus()}
+$('rClose').onclick=()=>{$('reader').hidden=true};
+addEventListener('keydown',e=>{
+  if(!$('reader').hidden){if(e.key==='Escape')$('reader').hidden=true;if(e.key==='ArrowRight')rBook.turn(1);if(e.key==='ArrowLeft')rBook.turn(-1)}
+  else if(!$('v-bind').hidden&&document.activeElement.tagName!=='INPUT'){if(e.key==='ArrowRight')$('cNext').click();if(e.key==='ArrowLeft')$('cPrev').click()}
+});
+
+/* ---------- Economy ---------- */
+const ITEMS=[
+ {k:'paper',name:'Roll of Paper',val:4,form:'Skyrim.esm 033761'},
+ {k:'ink',name:'Inkwell',val:1,form:'Skyrim.esm 04C3C6'},
+ {k:'charcoal',name:'Charcoal',val:2,form:'Skyrim.esm 033760'},
+ {k:'strips',name:'Leather Strips',val:3,form:'Skyrim.esm 0800E4'},
+ {k:'leather',name:'Leather',val:10,form:'Skyrim.esm 0DB5D2'}];
+const LEVELS=[[0,'Unknown Scribbler'],[10,'Hopeful Writer'],[30,'Local Writer'],[60,'Published Author'],[100,'Known Author'],[160,'Respected Author'],[240,'Renowned Author'],[350,'Celebrated Author'],[500,'Famous Author'],[700,'Master of the Written Word']];
+const REPM=[1,1.2,1.4,1.6,1.8,2,2.25,2.5,2.75,3];
+const GRADE={Fine:1.1,Good:1,Smudged:.85},MINCH=500;
+const level=()=>{let l=0;LEVELS.forEach(([x],i)=>{if(state.xp>=x)l=i});return l};
+const pageCache={};
+function pagesOf(b){const k=b.title+'|'+b.text.length;if(!pageCache[k]){const t=tokenize(b.text,b.title,b.author);pageCache[k]=paginate(t).length}return pageCache[k]}
+function bookValue(b,g){return Math.round((10+.6*Math.sqrt(visible(b.text).length))*REPM[level()]*GRADE[g||'Good'])}
+function needs(b,n){const pg=pagesOf(b)*n;return{paper:Math.ceil(pg/50),ink:Math.ceil(pg/100),charcoal:1,strips:Math.ceil(n/4),leather:Math.ceil(n/10)}}
+const matCost=nd=>ITEMS.reduce((a,it)=>a+nd[it.k]*it.val,0);
+function weekLimit(){return 3+level()}
+function saleFactor(title){const n=state.sold[title]||0,L=weekLimit();return n<L?1:Math.max(.3,1-.2*(n-L+1))}
+function updPurse(){const l=level(),nx=LEVELS[l+1];
+  $('goldTxt').innerHTML='';const g=document.createElement('b');g.textContent=state.gold.toLocaleString()+'g';$('goldTxt').append(g);
+  $('repTxt').textContent=`${LEVELS[l][1]} (level ${l+1})${nx?` · ${state.xp}/${nx[0]} rep`:''}`}
+
+/* ---------- Print setup ---------- */
+const P={book:0,n:5,run:null};
+function renderPrint(){
+  updPurse();
+  $('pressLocked').hidden=!!state.press;$('pressMain').hidden=!state.press;$('stockPanel').hidden=!state.press;
+  if(!state.press)return;
+  const sel=$('pBook');sel.textContent='';
+  state.lib.forEach((b,k)=>{const o=document.createElement('option');o.value=k;o.textContent=b.title;sel.appendChild(o)});
+  if(P.book>=state.lib.length)P.book=0;sel.value=P.book;
+  renderRun();renderStock();
+}
+function renderRun(){
+  const b=state.lib[P.book];if(!b)return;
+  $('cN').textContent=P.n;
+  $('pInfo').textContent=`${visible(b.text).length.toLocaleString()} characters · ${pagesOf(b)} pages · ${DYES[b.dye|0].c?DYES[b.dye|0].name+' ':''}${COVERS[b.cover].name}`;
+  const nd=needs(b,P.n),tb=$('mats');tb.textContent='';
+  ITEMS.forEach(it=>{const tr=document.createElement('tr');const have=state.inv[it.k]||0,short=have<nd[it.k];
+    [it.name,nd[it.k],have].forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===2&&short)td.className='short';tr.appendChild(td)});
+    const td=document.createElement('td');if(short){const bt=document.createElement('button');const miss=nd[it.k]-have;bt.textContent=`Buy ${miss} (${miss*it.val}g)`;
+      bt.onclick=()=>{if(state.gold<miss*it.val){$('pWarn').textContent='Not enough gold.';return}state.gold-=miss*it.val;state.inv[it.k]=have+miss;save();renderRun();updPurse()};td.appendChild(bt)}
+    tr.appendChild(td);tb.appendChild(tr)});
+  const per=matCost(nd)/P.n,good=bookValue(b,'Good');
+  const pr=$('prices');pr.textContent='';
+  ['Fine','Good','Smudged'].forEach(g=>{const d=document.createElement('div');const v=document.createElement('b');v.textContent=bookValue(b,g)+'g';const sp=document.createElement('span');sp.textContent=g+(g==='Fine'?' +10%':g==='Smudged'?' −15%':'');sp.className='g-'+g;d.append(v,sp);pr.appendChild(d)});
+  const note=document.createElement('p');note.textContent=`Value per copy. Materials come to about ${per.toFixed(1)}g a copy (${Math.round(per/good*100)}% of a Good copy).`;pr.appendChild(note);
+  const ok=ITEMS.every(it=>(state.inv[it.k]||0)>=nd[it.k]),long=visible(b.text).length>=MINCH;
+  $('startPrint').disabled=!ok||!long||!!P.run;
+  $('pWarn').textContent=!long?`A book needs at least ${MINCH} characters before it's worth printing.`:ok?'':'You need more materials. Buy what\'s missing above (at vanilla item value).';
+}
+$('pBook').onchange=e=>{P.book=+e.target.value;renderRun()};
+$('cMinus').onclick=()=>{P.n=Math.max(1,P.n-1);renderRun()};
+$('cPlus').onclick=()=>{P.n=Math.min(20,P.n+1);renderRun()};
+$('buyPress').onclick=()=>{if(state.gold<1000){$('pressWarn').textContent='You need 1,000 gold.';return}
+  state.gold-=1000;state.press=true;save();toast('You bought a printing press');renderPrint()};
+
+/* ---------- Stock + selling ---------- */
+function renderStock(){
+  const box=$('stock');box.textContent='';
+  if(!state.stock.length){const p=document.createElement('p');p.className='note';p.textContent='Nothing printed yet.';box.appendChild(p);return}
+  state.stock.forEach((s2,i)=>{
+    const b=state.lib[s2.book];if(!b)return;
+    const r=document.createElement('div');r.className='stockrow';
+    const t=document.createElement('div');const h=document.createElement('h3');h.textContent=b.title;
+    const f=saleFactor(b.title),each=Math.round(bookValue(b,s2.grade)*.5*f);
+    const p=document.createElement('p');const g=document.createElement('span');g.className='g-'+s2.grade;g.textContent=s2.grade;
+    p.append(g,document.createTextNode(` · value ${bookValue(b,s2.grade)}g · a merchant pays ${each}g${f<1?` (market saturated, ${Math.round(f*100)}%)`:''}`));t.append(h,p);
+    const c=document.createElement('span');c.className='cnt';c.textContent='×'+s2.n;
+    const one=document.createElement('button');one.className='btn';one.textContent='Sell 1';one.onclick=()=>sell(i,1);
+    const all=document.createElement('button');all.className='btn ghost';all.textContent='Sell all';all.onclick=()=>sell(i,s2.n);
+    r.append(t,c,one,all);box.appendChild(r)});
+}
+function sell(i,n){
+  const s2=state.stock[i],b=state.lib[s2.book];let got=0,xp=0;const before=level();
+  for(let k=0;k<n;k++){got+=Math.round(bookValue(b,s2.grade)*.5*saleFactor(b.title));
+    xp+=state.everSold[b.title]?1:5;state.everSold[b.title]=(state.everSold[b.title]||0)+1;state.sold[b.title]=(state.sold[b.title]||0)+1}
+  state.gold+=got;state.xp+=xp;s2.n-=n;if(s2.n<=0)state.stock.splice(i,1);save();
+  const lv=level();toast(lv>before?`Sold ${n} for ${got}g. You're now a ${LEVELS[lv][1]}: your books are worth more.`:`Sold ${n} for ${got}g (+${xp} reputation)`);
+  renderPrint();
+}
+$('week').onclick=()=>{state.sold={};save();renderStock();toast('A week passes. The markets want your books again.')};
+
+/* ---------- Printing minigame ---------- */
+const cv=$('press'),cx=cv.getContext('2d'),W=640,H=400;
+function fitCanvas(){const r=Math.min(2,devicePixelRatio||1);cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0)}
+fitCanvas();
+const STEPS=[
+ {t:'Ink the type',h:'Hold and roll the roller up and down across the type until every line is evenly dark. Rolling the same spot far too many times over-inks it. Press Done when it looks even.'},
+ {t:'Lay the paper',h:'Drag the sheet onto the inked type and let go. The frisket and tympan then fold down over it and the carriage runs in.'},
+ {t:'Pull the press',h:'Two pulls with the bed fully under the platen. Hold the mouse and drag right to pull the bar round (or hold Space), and let go in the gold band. Pulling too far tears the paper.'},
+ {t:'Bind the book',h:'Punch five holes along the spine (click each gold mark) and sew the string through them; it ties off. Cut the cover from a hide of this run's Leather with the shears: hold and drag along the chalk line all the way round. Brush paste over the leather, drag the book onto it, then drag the free side over to fold the leather round the spine and over the top.'}];
+function dots(i){$('stepDots').innerHTML=STEPS.map((_,k)=>`<i class="${k<i?'done':k===i?'on':''}"></i>`).join('')}
+dots(-1);
+const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}};
+function wood(){const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3a2817');g.addColorStop(1,'#22170d');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  cx.strokeStyle='rgba(0,0,0,.18)';cx.lineWidth=1;for(let y=8;y<H;y+=23){cx.beginPath();cx.moveTo(0,y);cx.bezierCurveTo(200,y+6,420,y-6,W,y+3);cx.stroke()}}
+function label(t,y,c){cx.fillStyle=c||'#ece2ce';cx.font='600 18px Cinzel, serif';cx.textAlign='center';cx.fillText(t,W/2,y);cx.textAlign='start'}
+function idle(){wood();
+  // simple press drawing
+  cx.fillStyle='#5a3d22';cx.fillRect(170,60,24,280);cx.fillRect(446,60,24,280);cx.fillRect(160,50,320,30);cx.fillRect(150,320,340,24);
+  cx.fillStyle='#7a5530';cx.fillRect(230,150,180,40);cx.fillStyle='#8f8f96';cx.fillRect(314,80,12,70);
+  cx.strokeStyle='#8f8f96';cx.lineWidth=8;cx.beginPath();cx.moveTo(326,100);cx.lineTo(420,70);cx.stroke();
+  cx.fillStyle='#e8d9b4';cx.fillRect(225,286,190,30);
+  label(P.result?`Printed: ${P.result}`:'Press ready',40,P.result?'#e7c77c':'#ece2ce')}
+idle();
+
+let raf=0,last=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  if(P.run&&P.run.step){try{P.run.step.frame(dt)}catch(err){console.error(err);if(P3.ok){P3.fail(err);return}}raf=requestAnimationFrame(loop)}}
+function startStep(i){
+  const run=P.run;run.i=i;dots(i);$('stepTitle').textContent=`${i+1} of 4 · ${STEPS[i].t}`;$('stepHint').textContent=STEPS[i].h;
+  run.step=(P3.ok?[P3.ink,P3.paper,P3.pull,P3.bind]:[inkStep,paperStep,pullStep,bindStep])[i]();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function nextStep(score){
+  const run=P.run;run.scores.push(Math.round(Math.max(0,Math.min(100,score))));run.step=null;
+  if(run.scores.length<4){setTimeout(()=>startStep(run.scores.length),650);return}
+  finish();
+}
+function finish(){
+  const run=P.run,avg=run.scores.reduce((a,b)=>a+b,0)/4,grade=avg>=80?'Fine':avg>=50?'Good':'Smudged';
+  const b=state.lib[run.book],nd=needs(b,run.n);ITEMS.forEach(it=>state.inv[it.k]-=nd[it.k]);
+  const ex=state.stock.find(s2=>s2.book===run.book&&s2.grade===grade);if(ex)ex.n+=run.n;else state.stock.push({book:run.book,grade,n:run.n});
+  save();P.result=`${run.n} ${grade} ${run.n>1?'copies':'copy'}`;P.run=null;dots(4);
+  $('stepTitle').textContent=`${grade}: ${run.n} ${run.n>1?'copies':'copy'} of "${b.title}"`;
+  $('stepHint').textContent=`Ink ${run.scores[0]} · Paper ${run.scores[1]} · Press ${run.scores[2]} · Binding ${run.scores[3]} → average ${Math.round(avg)}. Fine is 80+, Smudged is under 50. Each copy is worth ${bookValue(b,grade)}g.`;
+  idle();if(P3.ok)P3.reset(grade);renderPrint();
+}
+$('startPrint').onclick=()=>{const b=state.lib[P.book];if(!b||P.run)return;P.run={book:P.book,n:P.n,scores:[],i:0};P.result=null;$('startPrint').disabled=true;startStep(0);(P3.ok?$('press3'):cv).scrollIntoView({block:'nearest',behavior:'smooth'})};
+let downAt=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const s2=P.run&&P.run.step;if(s2&&s2.down)s2.down(pos(e))});
+cv.addEventListener('pointermove',e=>{const s2=P.run&&P.run.step;if(s2&&s2.move)s2.move(pos(e))});
+cv.addEventListener('pointerup',e=>{const s2=P.run&&P.run.step;if(s2&&s2.up)s2.up(pos(e))});
+addEventListener('keydown',e=>{if($('v-print').hidden||!P.run||!P.run.step)return;if(e.code==='Space'||e.key==='Enter'){e.preventDefault();if(e.repeat)return;const s2=P.run.step;if(e.key==='Enter'&&s2.done)s2.done();else if(s2.down)s2.down(null,true)}});
+addEventListener('keyup',e=>{if($('v-print').hidden||!P.run||!P.run.step)return;if(e.code==='Space'||e.key==='Enter'){const s2=P.run.step;if(s2.up)s2.up(null,true)}});
+
+/* ---------- 3D press: CC-BY press model (morzenmebs), vanilla props, vanilla-derived textures ---------- */
+const P3={ok:false,init(){},show(){},reset(){},fail(){}};
+(function(){
+  if(!window.THREE)return;
+  const c3=$('press3');let R;
+  try{R=new THREE.WebGLRenderer({canvas:c3,antialias:true});}catch(e){return}
+  R.outputEncoding=THREE.sRGBEncoding;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x150f0a);scene.fog=new THREE.Fog(0x150f0a,380,900);
+  const cam=new THREE.PerspectiveCamera(38,1.6,1,2000);
+  scene.add(new THREE.HemisphereLight(0xffe2bd,0x24160c,.6));
+  const candle=new THREE.PointLight(0xffb060,1.6,700,1.4);candle.position.set(-110,200,-140);candle.castShadow=true;candle.shadow.mapSize.set(2048,2048);candle.shadow.bias=-.002;scene.add(candle);
+  const key=new THREE.DirectionalLight(0xffe0b0,.55);key.position.set(160,260,-200);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+  Object.assign(key.shadow.camera,{left:-260,right:260,top:260,bottom:-260,near:10,far:900});scene.add(key);
+  const fill=new THREE.DirectionalLight(0x9fb4ff,.22);fill.position.set(200,120,220);scene.add(fill);
+  const TL=new THREE.TextureLoader(),tcache={};
+  const tex=(n,color,ext,flip)=>tcache[n]||(tcache[n]=new Promise(ok=>TL.load('assets/'+n+(ext||'.jpg'),t=>{t.flipY=!!flip;t.wrapS=t.wrapT=THREE.RepeatWrapping;if(color)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;ok(t)},undefined,()=>ok(null))));
+  const mat=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.8,metalness:0},o));
+  const sky=g=>{const w=new THREE.Group();g.rotation.x=-Math.PI/2;w.add(g);return w}; // Skyrim/Blender are Z-up
+  const world=new THREE.Group();scene.add(world);
+  // layout (three.js units = Skyrim units, y up, the pressman stands on the -z side)
+  const BEDX=86.9,BEDTOP=57.8,TX=-87,TZ=14,HALF=43.45;const Y0=54.2; // binding happens on the rail ends to the right of the press
+  const press={};let built=false,showing=false;
+
+  async function build(){
+    $('p3load').textContent='Loading the press…';
+    const [props,pj]=await Promise.all([fetch('assets/props.json').then(r=>r.json()),fetch('assets/press.json').then(r=>r.json())]);
+    // floor
+    const fl=await tex('pressfloor',1,'.jpg',true);if(fl)fl.repeat.set(5,5);
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(1100,1100),mat({map:fl,roughness:.95}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;world.add(floor);
+    // the press: Blender-reduced CC-BY model, AO baked in Blender, vanilla-derived wood and iron
+    const M={
+      wood:mat({map:await tex('presswood',1),normalMap:await tex('presswood_n'),roughness:.78,side:THREE.DoubleSide}),
+      iron:mat({map:await tex('pressiron',1),metalness:.55,roughness:.55,side:THREE.DoubleSide}),
+      stone:mat({map:await tex('pressstone',1),metalness:.3,roughness:.6,side:THREE.DoubleSide}),
+      cloth:mat({color:0xb9a888,roughness:1,side:THREE.DoubleSide}),
+      paper:mat({color:0xe9dcc0,roughness:1,side:THREE.DoubleSide})};
+    if(M.wood.normalMap)M.wood.normalScale.set(.7,-.7);
+    const PV=pj.pivots,mkPart=async(name)=>{const g=new THREE.Group();
+      const aoT={},edT={};
+      for(const p of pj.parts[name]){const geo=new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute(p.p,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(p.n,3));
+        geo.setAttribute('uv',new THREE.Float32BufferAttribute(p.uv,2));if(p.uv2.length)geo.setAttribute('uv2',new THREE.Float32BufferAttribute(p.uv2,2));geo.setIndex(p.i);
+        const ao=await tex('press_ao_'+p.ao,0),edge=await tex('press_edge_'+p.ao,0);
+        const m=(M[p.mat]||M.wood).clone();if(ao&&p.uv2.length){m.aoMap=ao;m.aoMapIntensity=1}
+        if(edge&&p.uv2.length){m.lightMap=edge;m.lightMapIntensity=p.mat==='wood'?1.1:.6}
+        // faces that sit exactly on another material's faces (stone bed inside the wooden coffin, iron straps on the tympan wood) are pushed back in depth so they never flicker
+        if(p.mat==='stone'||(name==='Tympan'&&p.mat==='wood')){m.polygonOffset=true;m.polygonOffsetFactor=1;m.polygonOffsetUnits=4}
+        const me=new THREE.Mesh(geo,m);me.userData.mat=p.mat;me.castShadow=me.receiveShadow=true;g.add(me)}
+      return g};
+    const at=(g,name,parent)=>{const p=PV[name],q=parent?PV[parent]:[0,0,0];g.position.set(p[0]-q[0],p[1]-q[1],p[2]-q[2]);return g};
+    const root=new THREE.Group();root.rotation.x=-Math.PI/2;world.add(root); // everything below is in Skyrim/Blender space (z up)
+    const frame=at(await mkPart('Frame'),'Frame'),screw=at(await mkPart('Screw'),'Screw'),lever=at(await mkPart('Lever'),'Lever'),platen=at(await mkPart('Platen'),'Platen');
+    const carriage=at(await mkPart('Carriage'),'Carriage'),tympan=at(await mkPart('Tympan'),'Tympan','Carriage'),frisket=at(await mkPart('Frisket'),'Frisket','Tympan');
+    root.add(frame,screw,lever,platen,carriage);carriage.add(tympan);tympan.add(frisket);
+    Object.assign(press,{root,screw,lever,platen,platenRest:platen.position.z,carriage,tympan,frisket,carX:carriage.position.x});
+    // type forme on the carriage (local z: bed top 57.8 - carriage pivot 55.7)
+    const fc=document.createElement('canvas');fc.width=512;fc.height=352;const fx=fc.getContext('2d');const ftex=new THREE.CanvasTexture(fc);ftex.encoding=THREE.sRGBEncoding;
+    const forme=new THREE.Mesh(new THREE.PlaneGeometry(44,30),mat({map:ftex,metalness:.4,roughness:.55}));forme.position.set(0,0,BEDTOP+.15-55.7);forme.receiveShadow=true;carriage.add(forme);
+    press.forme={canvas:fc,ctx:fx,tex:ftex,mesh:forme};
+    const parchImg=await tex('tgparchmentpaper',1,'.png');
+    const sc_=document.createElement('canvas');sc_.width=512;sc_.height=356;const sx=sc_.getContext('2d');const stex=new THREE.CanvasTexture(sc_);stex.encoding=THREE.sRGBEncoding;
+    press.sheetTex={canvas:sc_,ctx:sx,tex:stex,img:parchImg&&parchImg.image};
+    // the sheet is laid straight onto the inked type on the bed, and rides in with the carriage
+    const SZ=BEDTOP+.15-55.7+.12;
+    const sheet=new THREE.Mesh(new THREE.PlaneGeometry(44,30),mat({map:stex,color:0xffe6b8,side:THREE.DoubleSide,roughness:.95}));sheet.castShadow=true;sheet.visible=false;carriage.add(sheet);
+    press.sheet=sheet;press.sheetAt=(x,y,lift)=>sheet.position.set(x,y,SZ+(lift||0));
+    // tympan and frisket are plain wood: their paper panels get the press wood
+    [tympan,frisket].forEach(part=>part.children.forEach(c=>{if(c.userData.mat==='paper'){const m=M.wood.clone();m.aoMap=c.material.aoMap;m.lightMap=c.material.lightMap;m.lightMapIntensity=1.1;c.material=m}}));
+    // hand ink roller: composition drum on an iron fork, turned wooden handle toward the pressman
+    const RR=2.3,RL=22;
+    const rc=document.createElement('canvas');rc.width=256;rc.height=64;const rx=rc.getContext('2d');
+    rx.fillStyle='#16110e';rx.fillRect(0,0,256,64);
+    // u runs round the drum: vary the ink film round the circumference (thin wet streaks, glossy patches, a worn seam) so the turning reads
+    for(let i=0;i<14;i++){const x0=Math.random()*256,w=6+Math.random()*22,g=rx.createLinearGradient(x0,0,x0+w,0);const v=Math.random()<.5?'70,60,52':'4,2,1';g.addColorStop(0,`rgba(${v},0)`);g.addColorStop(.5,`rgba(${v},${.25+Math.random()*.3})`);g.addColorStop(1,`rgba(${v},0)`);rx.fillStyle=g;rx.fillRect(x0,0,w,64)}
+    for(let i=0;i<500;i++){rx.fillStyle=`rgba(${Math.random()<.5?'80,68,58':'0,0,0'},${.1+Math.random()*.2})`;rx.fillRect(Math.random()*256,Math.random()*64,1,3+Math.random()*14)}
+    rx.fillStyle='rgba(95,80,64,.55)';rx.fillRect(120,0,3,64);
+    const rtex=new THREE.CanvasTexture(rc);rtex.encoding=THREE.sRGBEncoding;rtex.wrapS=rtex.wrapT=THREE.RepeatWrapping;
+    const ironM=mat({map:await tex('pressiron',1),metalness:.6,roughness:.45});
+    const roller=new THREE.Group(),drum=new THREE.Group();roller.add(drum);
+    const dm=new THREE.Mesh(new THREE.CylinderGeometry(RR,RR,RL,40,1,true),mat({map:rtex,roughness:.28,metalness:.05}));dm.rotation.z=Math.PI/2;dm.castShadow=true;drum.add(dm);
+    [-1,1].forEach(sd=>{const cap=new THREE.Mesh(new THREE.CylinderGeometry(RR*.98,RR*.98,.5,40),ironM);cap.rotation.z=Math.PI/2;cap.position.x=sd*(RL/2+.25);drum.add(cap);
+      const ax=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,1.4,12),ironM);ax.rotation.z=Math.PI/2;ax.position.x=sd*(RL/2+.9);roller.add(ax);
+      const nut=new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,.5,6),ironM);nut.rotation.z=Math.PI/2;nut.position.x=sd*(RL/2+1.85);roller.add(nut)});
+    const V=(x,y,z)=>new THREE.Vector3(x,y,z),H=V(0,6.2,-7.5);
+    [-1,1].forEach(sd=>{const path=new THREE.CatmullRomCurve3([V(sd*(RL/2+1.6),0,0),V(sd*(RL/2+1.6),2.6,-1.4),V(sd*(RL/2-2),5,-4.6),V(sd*4,5.9,-6.6),H]);
+      const t=new THREE.Mesh(new THREE.TubeGeometry(path,40,.42,10,false),ironM);t.castShadow=true;roller.add(t)});
+    const ferrule=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.6,16),ironM);
+    // turned handle: lathe profile, then aimed up and back toward the pressman
+    const prof=[[.001,0],[.85,0],[.9,.4],[.75,1],[.95,2.5],[1.05,5],[.9,8],[.7,9.4],[.95,10.2],[.95,10.8],[.6,11.2],[.001,11.3]].map(([r,y])=>new THREE.Vector2(r,y));
+    const handle=new THREE.Mesh(new THREE.LatheGeometry(prof,24),mat({map:await tex('presswood',1),roughness:.6}));handle.castShadow=true;
+    const hg=new THREE.Group();hg.position.copy(H);hg.quaternion.setFromUnitVectors(V(0,1,0),V(0,.42,-1).normalize());
+    ferrule.position.y=.4;hg.add(ferrule,handle);handle.position.y=1;roller.add(hg);
+    roller.visible=false;world.add(roller);press.roller=roller;press.drum=drum;press.RR=RR;press.RL=RL;
+    // side table with the vanilla materials
+    const mk=async(parts)=>{const g=new THREE.Group();
+      for(const p of parts){const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p.p,3));
+        if(p.n.length)geo.setAttribute('normal',new THREE.Float32BufferAttribute(p.n,3));else geo.computeVertexNormals();
+        geo.setAttribute('uv',new THREE.Float32BufferAttribute(p.uv,2));geo.setIndex(p.i);
+        const png=p.tex==='leather01'||p.tex==='tgparchmentpaper';
+        const m=mat({map:await tex(p.tex,1,png?'.png':'.jpg'),alphaTest:png?.5:0,side:png?THREE.DoubleSide:THREE.FrontSide});
+        const nm=await (['furniturewood01','dresser01'].includes(p.tex)?tex(p.tex+'_n'):null);if(nm){m.normalMap=nm;m.normalScale.set(.8,-.8)}
+        const me=new THREE.Mesh(geo,m);me.userData.mat=p.mat;me.castShadow=me.receiveShadow=true;g.add(me)}
+      return sky(g)};
+    // book block for binding, on the table
+    const pageTex=await tex('largebookpaper01',1);
+    // text block: plain paper top and bottom, stacked page edges on all four sides, so every face matches
+    const ctex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t2=new THREE.CanvasTexture(c);t2.encoding=THREE.sRGBEncoding;return t2};
+    const paperTop=ctex(256,256,(x,w,h)=>{x.fillStyle='#ece0c2';x.fillRect(0,0,w,h);for(let i=0;i<1400;i++){x.fillStyle=`rgba(${Math.random()<.5?'150,120,80':'255,250,235'},${.04+Math.random()*.06})`;x.fillRect(Math.random()*w,Math.random()*h,1+Math.random()*3,1+Math.random()*3)}
+      const g=x.createRadialGradient(w/2,h/2,w*.3,w/2,h/2,w*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(120,85,40,.18)');x.fillStyle=g;x.fillRect(0,0,w,h)});
+    const edges=ctex(256,64,(x,w,h)=>{x.fillStyle='#e6d8b6';x.fillRect(0,0,w,h);for(let y=0;y<h;y+=2){x.fillStyle=`rgba(${110+Math.random()*40},${85+Math.random()*30},${50+Math.random()*20},${.25+Math.random()*.3})`;x.fillRect(0,y,w,1)}});
+    const topM=mat({map:paperTop,roughness:.95}),edgeM=mat({map:edges,roughness:.95});
+    const block=new THREE.Mesh(new THREE.BoxGeometry(18,3.4,23),[edgeM,edgeM,topM,topM,edgeM,edgeM]);block.position.set(TX+12,Y0+1.7,TZ-14);block.castShadow=true;block.visible=false;world.add(block);press.block=block;
+    press.marks=[];for(let k=0;k<5;k++){const m=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,.3,8),mat({color:0x3a2716}));m.rotation.z=Math.PI/2;m.position.set(block.position.x-9.05,Y0+1.7,block.position.z-9+k*4.5);m.visible=false;world.add(m);press.marks.push(m)}
+    const needle=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,12,6),mat({color:0xcfd3da,metalness:.9,roughness:.25}));needle.visible=false;world.add(needle);press.needle=needle;
+    press.stitches=[];
+    // a whole hide to cut the cover from: one of the run's Leather (vanilla leather texture), drawn on a canvas so the chalk line and the knife cuts show
+    const leatherT=await tex('leather01',1,'.png');
+    const HW=66,HD=48,HX=TX+12,HZ=TZ-14,hc=document.createElement('canvas');hc.width=HW*10;hc.height=HD*10;const hx=hc.getContext('2d');
+    const htex=new THREE.CanvasTexture(hc);htex.encoding=THREE.sRGBEncoding;
+    const hide=new THREE.Mesh(new THREE.PlaneGeometry(HW,HD),mat({map:htex,alphaTest:.5,roughness:.75,side:THREE.DoubleSide}));hide.rotation.x=-Math.PI/2;hide.position.set(HX,Y0+.12,HZ);hide.receiveShadow=true;hide.visible=false;world.add(hide);
+    const hidePath=[];for(let k=0;k<36;k++){const a=k/36*Math.PI*2,r=1+.06*Math.sin(a*5+1)+.04*Math.sin(a*9);hidePath.push([HW*5+Math.cos(a)*HW*4.85*r*(Math.abs(Math.cos(a))>.7?1:.97),HD*5+Math.sin(a)*HD*4.9*r])}
+    press.hide={mesh:hide,ctx:hx,tex:htex,img:leatherT&&leatherT.image,path:hidePath,W:HW,D:HD,X:HX,Z:HZ};
+    const steel=mat({color:0xcfd3da,metalness:.9,roughness:.25}),woodM=mat({map:await tex('presswood',1),roughness:.6});
+    // shears: vanilla embalming scissors (clutter/ruins/ruinsscissor01.nif, RuinsTools texture), used as modelled
+    const sj=await fetch('assets/shears.json').then(r=>r.json());const SM=mat({map:await tex('ruinstools',1),metalness:.55,roughness:.4,side:THREE.DoubleSide});
+    const smesh=d=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(d.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(d.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(d.uv,2));g.setIndex(d.i);const m=new THREE.Mesh(g,SM);m.castShadow=true;return m};
+    const sIn=new THREE.Group(),blades=[];sIn.add(smesh(sj.handles));
+    ['bladeA','bladeB'].forEach(k=>{const bg=new THREE.Group();bg.add(smesh(sj[k]));bg.userData.open=sj[k].open;sIn.add(bg);blades.push(bg)});
+    sIn.scale.setScalar(.32);const sW=sky(sIn);sW.rotation.y=-Math.PI/2; // tips point along +z, the way the cut runs
+    // held as you'd cut with them: rolled up on their side, handles lifted, the blades' crotch on the cut and the lowest point resting on the leather
+    sW.position.z=-1.3;const tilt=new THREE.Group();tilt.add(sW);tilt.rotation.set(.28,0,.95);tilt.updateMatrixWorld(true);tilt.position.y=-new THREE.Box3().setFromObject(tilt).min.y+.05;
+    const shears=new THREE.Group();shears.add(tilt);shears.userData.blades=blades;shears.visible=false;world.add(shears);press.shears=shears;
+    // paste brush
+    const brush=new THREE.Group();const bh=new THREE.Mesh(new THREE.CylinderGeometry(.5,.6,8,10),woodM);bh.position.y=6.2;
+    const ferr=new THREE.Mesh(new THREE.CylinderGeometry(.95,.95,1.3,14),ironM);ferr.position.y=1.9;
+    const bris=new THREE.Mesh(new THREE.CylinderGeometry(1.05,.85,1.3,14),mat({color:0xd8c9a0,roughness:1}));bris.position.y=.65;
+    brush.add(bh,ferr,bris);brush.traverse(o=>{if(o.isMesh)o.castShadow=true});brush.visible=false;world.add(brush);press.brush=brush;
+    const awl=new THREE.Group();const spike=new THREE.Mesh(new THREE.ConeGeometry(.28,6,10),mat({color:0xcfd3da,metalness:.9,roughness:.25}));spike.rotation.x=Math.PI;spike.position.y=3;
+    const ah=new THREE.Mesh(new THREE.SphereGeometry(1.4,16,12),mat({map:await tex('presswood',1),roughness:.6}));ah.scale.set(1,1.5,1);ah.position.y=7.4;awl.add(spike,ah);awl.traverse(o=>{if(o.isMesh)o.castShadow=true});awl.visible=false;world.add(awl);press.awl=awl;
+    built=true;$('p3load').textContent='';P3.reset();
+  }
+
+  // camera tween
+  const camPos=new THREE.Vector3(150,200,-330),camTo=new THREE.Vector3(-40,70,0),tgtPos=camPos.clone(),tgtTo=camTo.clone();
+  const VIEWS={
+    idle:()=>[[150,190,-320],[-40,72,0]],
+    ink:()=>[[BEDX,118,-60],[BEDX,BEDTOP,3]],
+    paper:()=>[[100,152,-60],[150,82,0]],
+    pull:()=>[[115,128,-150],[8,82,0]],
+    bind:()=>[[TX+12,Y0+44,TZ-52],[TX+11,Y0+2,TZ-14]],
+    cut:()=>[[TX+12,Y0+66,TZ-50],[TX+12,Y0,TZ-12]],
+    cover:()=>[[TX+12,Y0+72,TZ-54],[TX+12,Y0,TZ-1]]};
+  function view(n,snap){const [p,t]=VIEWS[n]();tgtPos.set(...p);tgtTo.set(...t);if(snap){camPos.copy(tgtPos);camTo.copy(tgtTo)}}
+  function size(){const w=c3.clientWidth,h=c3.clientHeight;if(!w||!h)return;if(c3.width!==Math.round(w*R.getPixelRatio())||c3.height!==Math.round(h*R.getPixelRatio()))R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+  function render(dt){camPos.lerp(tgtPos,Math.min(1,dt*3.5));camTo.lerp(tgtTo,Math.min(1,dt*3.5));cam.position.copy(camPos);cam.lookAt(camTo);
+    candle.intensity=1.55+Math.sin(performance.now()/90)*.04+Math.sin(performance.now()/37)*.03;size();R.render(scene,cam)}
+  let idleRaf=0,il=0;function idleLoop(t){if(!showing)return;const dt=Math.min(.05,(t-il)/1000||0);il=t;if(built&&!(P.run&&P.run.step)){stepBed(dt);render(dt)}idleRaf=requestAnimationFrame(idleLoop)}
+  const label=(t,cls)=>{const l=$('p3label');l.textContent=t||'';l.className=cls||''};
+  const ray=new THREE.Raycaster(),v2=new THREE.Vector2();
+  function hitY(e,y){const r=c3.getBoundingClientRect();v2.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(v2,cam);
+    const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-y),o=new THREE.Vector3();return ray.ray.intersectPlane(pl,o)}
+  // carriage offset along x: 0 = out on the bench, -HALF = half in (first pull), -BEDX = fully in (second pull)
+  function slideBed(x){press.bedTarget=x}
+  function stepBed(dt){if(press.bedTarget===undefined)return;const c=press.carriage;c.position.x+=(press.carX+press.bedTarget-c.position.x)*Math.min(1,dt*3.2);runTweens(dt)}
+  const formeX=()=>press.carriage.position.x;
+  // simple tweens for the hinged parts
+  const tweens=[];function tween(obj,key,to,dur,done){tweens.push({obj,key,from:obj.rotation[key],to,dur,t:0,done})}
+  function runTweens(dt){for(let i=tweens.length-1;i>=0;i--){const w=tweens[i];w.t+=dt;const k=Math.min(1,w.t/w.dur),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+    w.obj.rotation[w.key]=w.from+(w.to-w.from)*e;if(k>=1){tweens.splice(i,1);w.done&&w.done()}}}
+  const DEG=d=>d*Math.PI/180;
+  function printSheet(q){ // what the sheet looks like after printing: the forme's text, inked as well as the run went
+    const S=press.sheetTex,x=S.ctx;x.fillStyle='#efe2c4';x.fillRect(0,0,512,356);if(S.img)x.drawImage(S.img,-40,-30,592,416);
+    if(q===undefined){S.tex.needsUpdate=true;return}
+    x.fillStyle=`rgba(25,16,10,${.25+.6*q})`;for(let r=0;r<11;r++){const n=r===0?12:r%4===3?13+((r*7)%6):22;for(let c=0;c<n;c++)x.fillRect(40+c*19.6,40+r*25,15,12)}
+    S.tex.needsUpdate=true}
+
+  P3.ink=function(){
+    view('ink');slideBed(0);press.sheet.visible=false;const RO=press.roller,RR=press.RR,HL=press.RL/2,Y0=BEDTOP+.15+RR;RO.visible=true;RO.position.set(BEDX,Y0+5,-24);
+    const cols=22,rows=11,cov=new Float32Array(cols*rows),lens=[];for(let r=0;r<rows;r++)lens.push(r===0?12:r%4===3?13+((r*7)%6):cols);
+    const inCell=(c,r)=>c<lens[r];let drag=null,doneF=false;const btn=$('inkDone');btn.hidden=false;
+    const F=press.forme,OVER=2.6;
+    function draw(){const x=F.ctx,W2=512,H2=352;x.fillStyle='#57524b';x.fillRect(0,0,W2,H2);
+      const cw=W2/cols,rh=H2/rows;
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!inCell(c,r))continue;const i=r*cols+c,v=Math.min(1,cov[i]);
+        const px=(cols-1-c)*cw,py=r*rh; // mirrored like real type
+        x.fillStyle=`rgb(${Math.round(176-150*v)},${Math.round(168-146*v)},${Math.round(156-136*v)})`;x.fillRect(px+3,py+7,cw-6,rh-14);
+        if(cov[i]>OVER){x.fillStyle='rgba(6,3,2,.85)';x.fillRect(px+1,py+4,cw-2,rh-8)}}
+      F.tex.needsUpdate=true}
+    function score(){let n=0,g=0,b=0;for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!inCell(c,r))continue;n++;const i=r*cols+c;if(cov[i]>OVER)b++;else if(cov[i]>=.8)g++}return{even:g/n,heavy:b,score:100*(g/n)-b*3}}
+    // the drum touches the type along a line; ink goes on in proportion to how far it rolls (sliding sideways lays none)
+    function roll(a,b){const fx0=formeX(),dz=b.z-a.z,steps=Math.max(1,Math.ceil(Math.abs(dz)/.2));
+      for(let k=0;k<steps;k++){const x=a.x+(b.x-a.x)*(k+.5)/steps,z=a.z+dz*(k+.5)/steps,d=Math.abs(dz)/steps;
+        for(let r=0;r<rows;r++){const czp=-15+(r+.5)*30/rows;if(Math.abs(czp-z)>.6)continue;
+          for(let c=0;c<cols;c++){if(!inCell(c,r))continue;const cxp=fx0+22-(c+.5)*44/cols;if(Math.abs(cxp-x)<HL)cov[r*cols+c]+=d*.283}}}
+      press.drum.rotation.x+=dz/RR}
+    const clampZ=z=>Math.max(-19,Math.min(19,z));
+    draw();
+    const done=()=>{if(doneF)return;doneF=true;btn.hidden=true;RO.visible=false;const s3=score();label(s3.heavy?`${s3.heavy} over-inked`:s3.even>.85?'Evenly inked':'Patchy ink',s3.score>=75?'good':'bad');setTimeout(()=>label(''),900);nextStep(s3.score)};
+    btn.onclick=done;
+    return{frame(dt){stepBed(dt);const s3=score();label(`Even coverage ${Math.round(s3.even*100)}%${s3.heavy?` · ${s3.heavy} over-inked`:''}`,s3.heavy?'bad':'');render(dt)},done,
+      down(p,kb,e){if(!e)return;const h=hitY(e,BEDTOP+.15);if(h){h.z=clampZ(h.z);drag=h;RO.position.set(h.x,Y0,h.z)}},
+      move(p,kb,e){if(!e)return;const h=hitY(e,BEDTOP+.15);if(!h)return;h.z=clampZ(h.z);RO.position.set(h.x,drag?Y0:Y0+5,h.z);if(drag){roll(drag,h);drag=h;draw()}},
+      up(){drag=null}};
+  };
+  P3.paper=function(){
+    view('ink');slideBed(0);label('Drag the sheet onto the inked type');const sh=press.sheet;printSheet();sh.visible=true;
+    let x=0,y=-34,lift=6,drag=null,placed=false;
+    const place=()=>press.sheetAt(x,y,lift);place();
+    return{frame(dt){stepBed(dt);if(!drag)lift=placed?Math.max(0,lift-dt*30):Math.max(2,lift-dt*20);place();render(dt)},
+      down(p,kb,e){if(placed||!e)return;const h=hitY(e,BEDTOP+2);if(h){drag={hx:h.x,hz:h.z,x,y};lift=2.5}},
+      move(p,kb,e){if(!drag||!e)return;const h=hitY(e,BEDTOP+2);if(!h)return;x=drag.x+(h.x-drag.hx);y=drag.y-(h.z-drag.hz)},
+      up(){if(!drag)return;drag=null;const d=Math.hypot(x,y);if(d>3.5){label('Line it up over the type');return}
+        x=0;y=0;placed=true;label('Laid square on the type','good');
+        // frisket and tympan fold down over the sheet, then the rounce runs the carriage in under the platen
+        setTimeout(()=>{label('');view('pull');tween(press.frisket,'y',DEG(-134),.7,()=>tween(press.tympan,'y',DEG(-136),.9,()=>{slideBed(-BEDX);setTimeout(()=>nextStep(100-d*4),1400)}))},600)}};
+  };
+  P3.pull=function(){
+    view('pull');label('First pull');const g=$('gauge');g.hidden=false;
+    let p=0,holding=false,drag=null,doneV=null,torn=false,ready=false,pull=0;const scores=[];const lo=.66,hi=.80;setTimeout(()=>ready=true,500);
+    const travel=6.9;
+    function gauge(){const arc=(a,b)=>{const A=Math.PI+a*Math.PI,B=Math.PI+b*Math.PI,r=80;return`M${100+Math.cos(A)*r} ${110+Math.sin(A)*r} A${r} ${r} 0 0 1 ${100+Math.cos(B)*r} ${110+Math.sin(B)*r}`};
+      const a=Math.PI+p*Math.PI;g.innerHTML=`<path d="${arc(0,1)}" stroke="rgba(0,0,0,.55)" stroke-width="14" fill="none"/><path d="${arc(lo,hi)}" stroke="#d8b46a" stroke-width="14" fill="none"/><path d="${arc(.95,1)}" stroke="#a0453a" stroke-width="14" fill="none"/><line x1="100" y1="110" x2="${100+Math.cos(a)*74}" y2="${110+Math.sin(a)*74}" stroke="#ece2ce" stroke-width="4"/><circle cx="100" cy="110" r="7" fill="#5a3d22"/>`}
+    function release(){if(doneV!==null)return;holding=false;drag=null;const mid=(lo+hi)/2,hw=(hi-lo)/2,d=Math.abs(p-mid);
+      doneV=torn?10:d<=hw?100-d/hw*25:Math.max(0,75-(d-hw)*420);scores.push(doneV);
+      label(torn?'The paper tore':doneV>=75?'A clean impression':'Uneven impression',torn||doneV<50?'bad':'good');
+      setTimeout(()=>{
+        if(pull===0&&!torn){pull=1;doneV=null;ready=false;label('Second pull');setTimeout(()=>ready=true,500);return}
+        // run the carriage out, lift the tympan and frisket, show the printed sheet
+        g.hidden=true;const avg=scores.reduce((a,b)=>a+b,0)/scores.length;label('');
+        slideBed(0);view('ink');setTimeout(()=>tween(press.tympan,'y',0,.9,()=>{tween(press.frisket,'y',0,.7);printSheet(torn?.05:avg/100);setTimeout(()=>nextStep(avg),900)}),1100)},900)}
+    return{frame(dt){stepBed(dt);
+        if(holding&&doneV===null){p+=(.22+p*1.05)*dt;if(p>=1){p=1;torn=true;release()}}
+        else if(drag&&doneV===null){p+=(drag.want-p)*Math.min(1,dt*14);if(p>=1){p=1;torn=true;release()}}
+        else if(p>0)p=Math.max(0,p-dt*(doneV===null?.8:1.4));
+        const ang=p*DEG(27);press.screw.rotation.z=ang;press.lever.rotation.z=ang; // bar pulled toward the pressman; the cheek stops it at 30°, so it never swings past 27°
+        press.platen.position.z=press.platenRest-(Math.min(1,p/.66)*travel+Math.max(0,p-.66)*1.2); // platen comes straight down, never turns
+        gauge();render(dt)},
+      // mouse: hold and drag right to haul the bar round toward you; keyboard: hold Space
+      down(_p,kb,e){if(doneV!==null||!ready)return;if(e)drag={x:e.clientX,want:p};else holding=true},
+      move(_p,kb,e){if(!drag||!e)return;drag.want=Math.max(0,Math.min(1.02,(e.clientX-drag.x)/(c3.clientWidth*.45)))},
+      up(){if((holding||drag)&&p>.08)release();holding=false;drag=null}};
+  };
+  // binding, the way a binder did it: sew the sections on their cords, cut the cover from a hide, cover the book
+  P3.bind=function(){
+    view('bind');slideBed(0);label('Punch the holes along the spine: click each gold mark');
+    const bk=press.block,marks=press.marks,nd=press.needle,H=press.hide,sh=press.shears,br=press.brush;bk.visible=true;bk.position.set(TX+12,Y0+1.7,TZ-14);
+    marks.forEach(m=>m.visible=false);
+    press.stitches.forEach(s3=>s3.parent&&s3.parent.remove(s3));press.stitches=[];
+    if(press.cover){world.remove(press.cover);press.cover=null}if(press.rig){world.remove(press.rig);press.rig=null}
+    const b=state.lib[P.run.book];let phase='punch',next=0,t=0,sent=false,cover=null,cutScore=0,pT=0;nd.visible=false;
+    // stab binding: five holes through the whole stack close to the spine, linen string sewn through each and tied off at the end
+    const TOP=Y0+3.42,HX=bk.position.x+8.15,SPX=bk.position.x+9.06,holes=[-9.4,-4.7,0,4.7,9.4].map(dz=>new THREE.Vector3(HX,TOP,bk.position.z+dz));
+    const add=o=>{world.add(o);press.stitches.push(o);return o};
+    const goldM=new THREE.MeshBasicMaterial({color:0xc8901e});
+    const dots=holes.map(h=>{const d=add(new THREE.Mesh(new THREE.TorusGeometry(1,.22,8,28),goldM));d.rotation.x=Math.PI/2;d.position.set(h.x,TOP+.08,h.z);return d});
+    const stringM=mat({color:0xa88a5a,roughness:.9});
+    function seg(a,b2,r){const v=b2.clone().sub(a),m=add(new THREE.Mesh(new THREE.CylinderGeometry(r||.17,r||.17,v.length(),8),stringM));m.position.copy(a).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());m.castShadow=true;return m}
+    function wrap(h){seg(new THREE.Vector3(h.x,TOP+.15,h.z),new THREE.Vector3(SPX,TOP+.15,h.z));seg(new THREE.Vector3(SPX,TOP+.15,h.z),new THREE.Vector3(SPX,Y0+.05,h.z))}
+    const ORDER=[0,1,2,3,4];let si=0,last=null;const aw=press.awl;aw.visible=true;aw.position.set(holes[0].x-3,TOP+4,holes[0].z);
+    const target=()=>phase==='punch'?holes[next]:phase==='sew'?holes[ORDER[si]]:null;
+    function lightNext(){dots.forEach(d=>d.visible=false);const h=target();if(!h)return;const k=holes.indexOf(h);dots[k].visible=true}
+    lightNext();
+    // the cover laid out flat on the hide: back board, spine, front board, plus 2 of turn-in all round
+    const OX=21.75,OZ=13.5,SP=2,per=[]; // spine panel a little wider than the block so the stitching sits inside the cover
+    const corners=[[-OX,-OZ],[OX,-OZ],[OX,OZ],[-OX,OZ]];for(let e=0;e<4;e++){const [x0,z0]=corners[e],[x1,z1]=corners[(e+1)%4],L=Math.hypot(x1-x0,z1-z0),n=Math.round(L/.5);for(let k=0;k<n;k++)per.push([x0+(x1-x0)*k/n,z0+(z1-z0)*k/n])}
+    const cut=new Uint8Array(per.length),path=[];let devSum=0,devN=0,drag=null,moveT=-9;
+    const px=(x,z)=>[(x-H.X+H.W/2)*10,(z-H.Z+H.D/2)*10];
+    function drawHide(){const x=H.ctx,W=H.W*10,D=H.D*10;x.clearRect(0,0,W,D);x.save();x.beginPath();H.path.forEach(([a,c],k)=>k?x.lineTo(a,c):x.moveTo(a,c));x.closePath();x.clip();
+      x.fillStyle='#5e3d26';x.fillRect(0,0,W,D);if(H.img){x.fillStyle=x.createPattern(H.img,'repeat');x.fillRect(0,0,W,D)}
+      x.globalCompositeOperation='multiply';x.fillStyle='#9a6a44';x.fillRect(0,0,W,D);x.globalCompositeOperation='source-over';x.restore();
+      // chalk line, with the spine folds marked faintly
+      x.setLineDash([9,7]);x.lineWidth=4;x.strokeStyle='rgba(245,238,220,.95)';const [a0,c0]=px(H.X-OX,H.Z-OZ);x.strokeRect(a0,c0,OX*20,OZ*20);
+      x.lineWidth=1.5;x.strokeStyle='rgba(240,232,210,.4)';[-SP,SP].forEach(dx=>{const [a,c]=px(H.X+dx,H.Z-OZ+2),[,c2]=px(0,H.Z+OZ-2);x.beginPath();x.moveTo(a,c);x.lineTo(a,c2);x.stroke()});x.setLineDash([]);
+      x.lineCap='round';x.lineJoin='round';const strokeCut=(w,c)=>{x.strokeStyle=c;x.lineWidth=w;for(const sg of path){x.beginPath();sg.forEach(([a,c2],k)=>{const [u,v]=px(a,c2);k?x.lineTo(u,v):x.moveTo(u,v)});x.stroke()}};
+      // the cut shows as a pale raw edge over the chalk, with a dark line in the middle where the leather parted
+      strokeCut(7,'rgba(232,200,150,.95)');strokeCut(2,'#1a0f08');
+      H.tex.needsUpdate=true}
+    // nearest point on the chalk line: the shears stay on it, and wander off it as far as your hand does (a third as much)
+    function nearest(lx,lz){let qx=Math.max(-OX,Math.min(OX,lx)),qz=Math.max(-OZ,Math.min(OZ,lz));
+      if(lx>-OX&&lx<OX&&lz>-OZ&&lz<OZ){const d=[lx+OX,OX-lx,lz+OZ,OZ-lz],m=Math.min(...d);if(m===d[0])qx=-OX;else if(m===d[1])qx=OX;else if(m===d[2])qz=-OZ;else qz=OZ}return[qx,qz]}
+    function cutTo(h){const lx=h.x-H.X,lz=h.z-H.Z,[qx,qz]=nearest(lx,lz),d=Math.hypot(lx-qx,lz-qz);
+      if(d>5){sh.position.set(h.x,Y0+3,h.z);path.push([]);label('Bring the shears to the chalk line');return}
+      const cx=H.X+qx+(lx-qx)*.33,cz=H.Z+qz+(lz-qz)*.33;let sg=path[path.length-1];if(!sg){sg=[];path.push(sg)}
+      const lastP=sg[sg.length-1];if(lastP&&Math.hypot(cx-lastP[0],cz-lastP[1])>4){sg=[];path.push(sg)}
+      const from=sg[sg.length-1]||[cx,cz],L=Math.hypot(cx-from[0],cz-from[1]),n=Math.max(1,Math.ceil(L/.25));
+      for(let k=1;k<=n;k++){const x=from[0]+(cx-from[0])*k/n,z=from[1]+(cz-from[1])*k/n;per.forEach(([a,c],i)=>{if(Math.hypot(a+H.X-x,c+H.Z-z)<.9)cut[i]=1})}
+      if(L>.05){devSum+=d*n;devN+=n;moveT=t}
+      // turn the shears along the cut gradually, from movement over a short distance, so tiny jitters don't spin them
+      if(L>.4){let want=Math.atan2(cx-from[0],cz-from[1]),cur=sh.rotation.y;let dA=want-cur;dA=Math.atan2(Math.sin(dA),Math.cos(dA));if(Math.abs(dA)>2.6)dA=0;sh.rotation.y=cur+dA*.35}
+      sg.push([cx,cz]);sh.position.set(cx,Y0+.12,cz)}
+    const coverage=()=>cut.reduce((s2,v)=>s2+v,0)/per.length;
+    // test-hooks
+    function startCut(){phase='cut';view('cut');bk.visible=false;nd.visible=false;aw.visible=false;
+      press.stitches.forEach(o=>bk.attach(o)); // string and knot ride with the book from here on
+      H.mesh.visible=true;sh.visible=true;sh.position.set(H.X-OX-5,Y0+3,H.Z-OZ);drawHide();label('Cut the cover from this run\'s Leather: shears along the chalk line')}
+    // after cutting: the cover piece in three hinged panels (back board, spine, front board) so it can fold round the book
+    let cleanTex=null,rig=null,spG=null,frG=null,pieceCtx=null,pieceTex=[],glue=null,fold=0,foldBase=0,bookHome=null,bookAt=null;
+    function finishCut(){cutScore=Math.max(0,Math.min(100,Math.round(100-Math.max(0,devSum/Math.max(1,devN)-.5)*22)));sh.visible=false;
+      label(cutScore>=80?'A clean cut':cutScore>=50?'A little wavy':'Ragged edges',cutScore>=50?'good':'bad');
+      const c2=document.createElement('canvas');c2.width=OX*20;c2.height=OZ*20;pieceCtx=c2.getContext('2d');pieceCtx.fillStyle='#4a2f1d';pieceCtx.fillRect(0,0,c2.width,c2.height);const [a0,c0]=px(H.X-OX,H.Z-OZ);pieceCtx.drawImage(H.ctx.canvas,a0,c0,OX*20,OZ*20,0,0,OX*20,OZ*20);
+      const base=new THREE.CanvasTexture(c2);base.encoding=THREE.sRGBEncoding;const clean=document.createElement('canvas');clean.width=c2.width;clean.height=c2.height;clean.getContext('2d').drawImage(c2,0,0);cleanTex=new THREE.CanvasTexture(clean);cleanTex.encoding=THREE.sRGBEncoding;
+      const pm=(x0,x1)=>{const tx=base.clone();tx.needsUpdate=true;tx.repeat.set((x1-x0)/(2*OX),1);tx.offset.set((x0+OX)/(2*OX),0);pieceTex.push(tx);
+        const g=new THREE.PlaneGeometry(x1-x0,OZ*2);g.rotateX(-Math.PI/2);g.translate((x1-x0)/2,0,0);const m=new THREE.Mesh(g,mat({map:tx,roughness:.75,side:THREE.DoubleSide}));m.castShadow=m.receiveShadow=true;return m};
+      rig=new THREE.Group();rig.position.set(H.X,Y0+.2,H.Z);world.add(rig);press.rig=rig;
+      const back=pm(-OX,-SP);back.position.x=-OX;rig.add(back);spG=new THREE.Group();spG.position.x=-SP;rig.add(spG);spG.add(pm(-SP,SP));
+      frG=new THREE.Group();frG.position.x=2*SP;spG.add(frG);frG.add(pm(SP,OX));
+      const x=H.ctx;const [b0,d0]=px(H.X-OX,H.Z-OZ);x.clearRect(b0+1,d0+1,OX*20-2,OZ*20-2);H.tex.needsUpdate=true;
+      setTimeout(()=>{H.mesh.visible=false;phase='glue';view('cover');br.visible=true;br.position.set(H.X+OX+4,Y0+4,H.Z);glue={cols:24,rows:12,cov:new Uint8Array(24*12)};label('Brush paste over the leather')},900)}
+    function paste(h){const lx=h.x-H.X,lz=h.z-H.Z;let n=0;const G2=glue;
+      const cw=2*OX/G2.cols*10;let fresh=false;
+      if(!G2.mask){G2.mask=document.createElement('canvas');G2.mask.width=pieceCtx.canvas.width;G2.mask.height=pieceCtx.canvas.height}const mx=G2.mask.getContext('2d');
+      for(let r=0;r<G2.rows;r++)for(let c=0;c<G2.cols;c++){const cx=-OX+(c+.5)*2*OX/G2.cols,cz=-OZ+(r+.5)*2*OZ/G2.rows,i=r*G2.cols+c;
+        if(!G2.cov[i]&&Math.hypot(cx-lx,cz-lz)<3.4){G2.cov[i]=1;fresh=true;mx.fillStyle='rgb(236,226,196)';mx.beginPath();mx.arc((cx+OX)*10,(cz+OZ)*10,cw*1.05,0,7);mx.fill()}
+        n+=G2.cov[i]}
+      // paste shows as a thin milky sheen over the leather: the glued area is capped at a fixed strength, so overlaps never pile up
+      if(fresh){const x=pieceCtx;x.globalAlpha=1;x.drawImage(cleanTex.image,0,0);x.globalAlpha=.22;x.drawImage(G2.mask,0,0);x.globalAlpha=1;pieceTex.forEach(tx=>tx.needsUpdate=true)}
+      return n/(G2.cols*G2.rows)}
+    function startPlace(){phase='place';br.visible=false;bookHome=new THREE.Vector3(H.X-SP-.25-9,Y0+.2+1.7,H.Z);bk.position.set(bookHome.x,Y0+1.7+.2,H.Z+27);bk.visible=true;label('Drag the sewn book onto the pasted leather')}
+    return{frame(dt){t+=dt;stepBed(dt);
+        if(phase==='punch'&&aw.visible){const k=aw.userData.hit!==undefined?t-aw.userData.hit:9;const h0=holes[Math.min(next,holes.length-1)];
+          if(k<.35)aw.position.y=TOP+4-Math.sin(k/.35*Math.PI)*3.6;else{aw.position.x+=(h0.x+0-aw.position.x)*Math.min(1,dt*8);aw.position.z+=(h0.z-aw.position.z)*Math.min(1,dt*8);aw.position.y=TOP+4}}
+        
+        if(phase==='fold'||phase==='done'){spG.rotation.z=Math.min(1,fold*2)*Math.PI/2;frG.rotation.z=Math.max(0,fold*2-1)*Math.PI/2}
+        if(phase==='done'){const k=t-pT;
+          if(k>.5&&!cover){rig.visible=false;
+            if(G.makeCover){cover=sky(G.makeCover(b.cover,b.dye));cover.rotation.y=Math.PI;cover.updateMatrixWorld(true);const s4=new THREE.Box3().setFromObject(cover);cover.position.set(bk.position.x-(s4.min.x+s4.max.x)/2,Y0+.2-s4.min.y,bk.position.z-(s4.min.z+s4.max.z)/2);cover.traverse(o=>{if(o.isMesh)o.castShadow=true});world.add(cover);press.cover=cover}
+            bk.visible=false;label('Bound','good')}
+          if(k>2.4&&!sent){sent=true;label('');nextStep(cutScore)}}
+        render(dt)},
+      down(p,kb,e){
+        if(phase==='punch'||phase==='sew'){const h0=target();if(!h0)return;if(e){const h=hitY(e,TOP);if(!h||Math.hypot(h.x-h0.x,h.z-h0.z)>3){label(phase==='punch'?'Punch at the gold mark':'Pass the needle through the gold-marked hole');return}}
+          if(phase==='punch'){aw.position.set(h0.x,TOP+4,h0.z);aw.userData.hit=t;
+            const hole=add(new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.06,12),mat({color:0x120b06})));hole.position.set(h0.x,TOP+.03,h0.z);
+            next++;if(next<holes.length){label(`Punched ${next} of ${holes.length}`);lightNext()}else{aw.visible=false;phase='sew';nd.visible=true;label('Sew the string through each hole in turn','good');lightNext()}return}
+          // sewing: needle down through the hole, string runs along the top and wraps round the spine
+          nd.position.set(h0.x,TOP+2,h0.z);const top=new THREE.Vector3(h0.x,TOP+.15,h0.z);if(last)seg(last,top);if(si>0)wrap(h0);last=top;si++;
+          if(si<ORDER.length){label(`Stitch ${si} of ${ORDER.length}`);lightNext()}
+          else{lightNext();nd.visible=false;const knot=add(new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),stringM));knot.scale.y=.6;knot.position.set(h0.x-.6,TOP+.2,h0.z);
+            seg(knot.position,new THREE.Vector3(h0.x-2.6,TOP+.2,h0.z-1.4),.13);seg(knot.position,new THREE.Vector3(h0.x-2.4,TOP+.2,h0.z+1.7),.13);
+            phase='tied';label('Tied off','good');setTimeout(startCut,1800)}
+          return}
+        if(!e)return;const h=hitY(e,Y0+.2);if(!h)return;
+        if(phase==='cut'){drag=true;path.push([]);cutTo(h)}
+        else if(phase==='glue'){drag=true;br.position.set(h.x,Y0+.25,h.z)}
+        else if(phase==='place'){if(Math.hypot(h.x-bk.position.x,h.z-bk.position.z)<14)drag={dx:bk.position.x-h.x,dz:bk.position.z-h.z}}
+        else if(phase==='fold'){if(h.x>H.X+SP-2)drag={x:h.x}}},
+      move(p,kb,e){if(!e)return;const h=hitY(e,Y0+.2);if(!h)return;
+        if(phase==='cut'){if(drag){cutTo(h);drawHide();const c=coverage();label(`Cut ${Math.round(Math.min(1,c/.97)*100)}%`);if(c>=.97){drag=false;phase='cutdone';finishCut()}}else sh.position.set(h.x,Y0+3,h.z)}
+        else if(phase==='glue'){br.position.set(h.x,drag?Y0+.25:Y0+4,h.z);if(drag){const c=paste(h);label(`Pasted ${Math.round(Math.min(1,c/.92)*100)}%`);if(c>=.92){drag=false;label('Pasted','good');setTimeout(startPlace,600)}}}
+        else if(phase==='place'&&drag){bk.position.set(h.x+drag.dx,Y0+1.7+1.6,h.z+drag.dz)}
+        else if(phase==='fold'&&drag){fold=Math.max(0,Math.min(1,foldBase+(drag.x-h.x)/24));if(fold>=.97){fold=1;drag=null;phase='done';pT=t;label('Folded over','good')}}},
+      up(){if(phase==='place'&&drag){drag=null;if(Math.hypot(bk.position.x-bookHome.x,bk.position.z-bookHome.z)<3.5){bk.position.copy(bookHome);phase='fold';[spG,frG].forEach(g=>{const m=g.children.find(o=>o.isMesh);const tx=cleanTex.clone();tx.needsUpdate=true;tx.repeat.copy(m.material.map.repeat);tx.offset.copy(m.material.map.offset);m.material.map=tx;m.material.needsUpdate=true});label('Fold the leather over: drag the free side across the book','good')}else{bk.position.y=Y0+1.7+.2;label('Set it on the leather, spine to the fold line')}return}
+        if(phase==='fold'){foldBase=fold}drag=false}};
+  };
+  P3.reset=function(grade){if(!built)return;view('idle');slideBed(0);tweens.length=0;press.tympan.rotation.y=0;press.frisket.rotation.y=0;if(!grade)press.sheet.visible=false;press.roller.visible=false;press.platen.position.z=press.platenRest;press.screw.rotation.z=0;press.lever.rotation.z=0;
+    press.block.visible=false;press.marks.forEach(m=>m.visible=false);press.needle.visible=false;press.hide.mesh.visible=false;press.shears.visible=false;press.brush.visible=false;press.awl.visible=false;if(press.rig){world.remove(press.rig);press.rig=null}press.stitches.forEach(s3=>s3.parent&&s3.parent.remove(s3));press.stitches=[];$('inkDone').hidden=true;$('gauge').hidden=true;
+    if(press.cover&&!grade){world.remove(press.cover);press.cover=null}press.stitches.forEach(s3=>s3.parent&&s3.parent.remove(s3));press.stitches=[];
+    const x=press.forme.ctx;x.fillStyle='#57524b';x.fillRect(0,0,512,352);x.fillStyle='#b0a89c';for(let r=0;r<11;r++)for(let c=0;c<22;c++){if(r%4===3&&c<8)continue;x.fillRect(c*23.27+3,r*32+7,17,18)}press.forme.tex.needsUpdate=true;
+    label(grade?`Printed: ${P.result}`:'',grade?'good':'')};
+  P3.show=function(on){showing=on&&P3.ok;if(showing){if(!built&&!press.loading){press.loading=true;build().catch(err=>P3.fail(err))}cancelAnimationFrame(idleRaf);il=performance.now();idleRaf=requestAnimationFrame(idleLoop)}};
+  P3.fail=function(err){console.error('3D press failed, using the flat version',err);P3.ok=false;showing=false;c3.hidden=true;cv.hidden=false;$('p3label').textContent='';$('inkDone').hidden=true;$('gauge').hidden=true;$('p3load').textContent='';
+    if(P.run){const i=P.run.scores.length;P.run.step=null;startStep(i)}};
+  P3.init=function(){};
+  c3.addEventListener('pointerdown',e=>{c3.setPointerCapture(e.pointerId);const s2=P.run&&P.run.step;if(s2&&s2.down)s2.down(null,false,e)});
+  c3.addEventListener('pointermove',e=>{const s2=P.run&&P.run.step;if(s2&&s2.move)s2.move(null,false,e)});
+  c3.addEventListener('pointerup',e=>{const s2=P.run&&P.run.step;if(s2&&s2.up)s2.up(null,false,e)});
+  P3.ok=true;c3.hidden=false;cv.hidden=true;view('idle',true);
+})();
+P3.init();
+
+// 1. Ink: coverage grid over mirrored type
+function inkStep(){
+  const X0=110,Y0=60,CW=20,RH=26,cols=21,rows=10,cov=new Float32Array(cols*rows),bl=new Uint8Array(cols*rows);
+  const lens=[];for(let r=0;r<rows;r++)lens.push(r===0?12:r%4===3?14+((r*7)%5):cols);
+  let drag=null,t=0;const btn={x:520,y:350,w:96,h:36};
+  const inCell=(c,r)=>c<lens[r];
+  function frame(dt){t+=dt;wood();
+    cx.fillStyle='#4a3a2a';cx.fillRect(X0-14,Y0-14,cols*CW+28,rows*RH+28);cx.fillStyle='#6b6258';cx.fillRect(X0-6,Y0-6,cols*CW+12,rows*RH+12);
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!inCell(c,r))continue;const i=r*cols+c,v=Math.min(1,cov[i]);
+      const x=X0+(cols-1-c)*CW,y=Y0+r*RH; // mirrored, like real type
+      cx.fillStyle=`rgb(${Math.round(150-120*v)},${Math.round(142-118*v)},${Math.round(130-108*v)})`;cx.fillRect(x+2,y+6,CW-4,RH-12);
+      if(bl[i]){cx.fillStyle='rgba(8,4,2,.85)';cx.beginPath();cx.arc(x+CW/2,y+RH/2,11,0,7);cx.fill()}}
+    if(drag){cx.fillStyle='rgba(20,14,10,.9)';cx.fillRect(drag.x-40,drag.y-28,80,56);cx.fillStyle='rgba(255,255,255,.08)';cx.fillRect(drag.x-40,drag.y-28,80,8);cx.fillStyle='#8a6a44';cx.fillRect(drag.x-48,drag.y-4,8,8)}
+    cx.fillStyle='rgba(216,180,106,.15)';cx.strokeStyle='#d8b46a';cx.lineWidth=1.5;cx.fillRect(btn.x,btn.y,btn.w,btn.h);cx.strokeRect(btn.x,btn.y,btn.w,btn.h);
+    cx.fillStyle='#ece2ce';cx.font='16px "Barlow Condensed", sans-serif';cx.textAlign='center';cx.fillText('Done (Enter)',btn.x+btn.w/2,btn.y+23);cx.textAlign='start';
+    const sc=score();cx.fillStyle='rgba(0,0,0,.4)';cx.fillRect(X0,352,cols*CW-20,10);cx.fillStyle=sc.blots?'#c9907a':'#d8b46a';cx.fillRect(X0,352,(cols*CW-20)*sc.even,10);
+    cx.fillStyle='#a89a82';cx.font='14px "Barlow Condensed", sans-serif';cx.fillText(`Even coverage ${Math.round(sc.even*100)}%${sc.blots?` · ${sc.blots} blot${sc.blots>1?'s':''}`:''}`,X0,384)}
+  function paint(a,b){const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/4));
+    for(let k=0;k<=steps;k++){const x=a.x+(b.x-a.x)*k/steps,y=a.y+(b.y-a.y)*k/steps;
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!inCell(c,r))continue;const cxp=X0+(cols-1-c)*CW+CW/2,cyp=Y0+r*RH+RH/2;
+        if(Math.abs(cxp-x)<40&&Math.abs(cyp-y)<28){const i=r*cols+c;cov[i]+=.03;if(cov[i]>3.0)bl[i]=1}}}}
+  function score(){let n=0,g=0,b=0;for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){if(!inCell(c,r))continue;n++;const i=r*cols+c;if(bl[i])b++;else if(cov[i]>=.8)g++}
+    return{even:g/n,blots:b,score:100*(g/n)-b*6}}
+  const done=()=>{const s3=score();nextStep(s3.score)};
+  return{frame,done,down(p){if(!p)return;if(p.x>=btn.x&&p.x<=btn.x+btn.w&&p.y>=btn.y&&p.y<=btn.y+btn.h){done();return}drag=p},
+    move(p){if(drag){paint(drag,p);drag=p}},up(){drag=null}};
+}
+// 2. Paper: drop the sliding sheet between guide marks
+function paperStep(){
+  let t=0,dropped=null,x=0;const C=W/2,A=150,PWd=170,PH2=230;
+  function frame(dt){wood();t+=dt;
+    cx.fillStyle='#4a3a2a';cx.fillRect(C-140,70,280,300);cx.fillStyle='#5f574d';cx.fillRect(C-122,88,244,264);
+    cx.strokeStyle='#d8b46a';cx.lineWidth=3;[[C-PWd/2,80],[C+PWd/2,80],[C-PWd/2,360],[C+PWd/2,360]].forEach(([gx,gy])=>{cx.beginPath();cx.moveTo(gx,gy-10);cx.lineTo(gx,gy+10);cx.stroke()});
+    if(dropped===null)x=Math.sin(t*(1.6+t*.12))*A;
+    const off=dropped===null?x:dropped;
+    cx.save();cx.translate(C+off,220);cx.rotate(off/900);cx.fillStyle='#ecdcb6';cx.shadowColor='rgba(0,0,0,.5)';cx.shadowBlur=12;cx.fillRect(-PWd/2,-PH2/2,PWd,PH2);cx.restore();
+    if(dropped!==null){label(Math.abs(dropped)<6?'Perfectly square':Math.abs(dropped)<20?'Slightly off':'Crooked',40,Math.abs(dropped)<20?'#e7c77c':'#c9907a')}}
+  function drop(){if(dropped!==null)return;dropped=x;setTimeout(()=>nextStep(100-Math.abs(dropped)*2.2),700)}
+  return{frame,down:drop};
+}
+// 3. Pull: hold, release in band
+function pullStep(){
+  let p=0,holding=false,doneV=null,torn=false;const lo=.66,hi=.80;
+  function frame(dt){wood();
+    if(holding&&doneV===null){p+=(.22+p*1.05)*dt;if(p>=1){p=1;torn=true;release()}}
+    else if(doneV===null&&p>0)p=Math.max(0,p-dt*.8);
+    const gx=W/2,gy=300,R=170;
+    cx.lineWidth=16;cx.strokeStyle='rgba(0,0,0,.35)';cx.beginPath();cx.arc(gx,gy,R,Math.PI,2*Math.PI);cx.stroke();
+    cx.strokeStyle='#d8b46a';cx.beginPath();cx.arc(gx,gy,R,Math.PI+lo*Math.PI,Math.PI+hi*Math.PI);cx.stroke();
+    cx.strokeStyle='#a0453a';cx.beginPath();cx.arc(gx,gy,R,Math.PI+.95*Math.PI,2*Math.PI);cx.stroke();
+    const a=Math.PI+p*Math.PI;cx.strokeStyle='#ece2ce';cx.lineWidth=4;cx.beginPath();cx.moveTo(gx,gy);cx.lineTo(gx+Math.cos(a)*(R-6),gy+Math.sin(a)*(R-6));cx.stroke();
+    cx.fillStyle='#5a3d22';cx.beginPath();cx.arc(gx,gy,14,0,7);cx.fill();
+    // lever
+    cx.save();cx.translate(gx,gy+60);cx.rotate(-.9+p*1.2);cx.fillStyle='#8f8f96';cx.fillRect(0,-5,150,10);cx.fillStyle='#5a3d22';cx.fillRect(140,-10,30,20);cx.restore();
+    if(doneV!==null)label(torn?'The paper tore':doneV>=75?'A clean impression':'Uneven impression',40,torn||doneV<50?'#c9907a':'#e7c77c')}
+  function release(){if(doneV!==null)return;holding=false;
+    const mid=(lo+hi)/2,hw=(hi-lo)/2,d=Math.abs(p-mid);doneV=torn?10:d<=hw?100-d/hw*25:Math.max(0,75-(d-hw)*420);
+    setTimeout(()=>nextStep(doneV),800)}
+  return{frame,down(){if(doneV===null)holding=true},up(){if(holding&&p>.08)release();holding=false}};
+}
+// 4. Bind: stitch as the needle passes each mark, then the cover goes on
+function bindStep(){
+  const marks=[90,140,190,240,290],hits=[];let sent=0,y=50,t=0,next=0,doneT=null;const sp=110,X=W/2-80;
+  const b=state.lib[P.run.book];let img=null;if(G.thumb){img=new Image();img.src=G.thumb(b.cover,b.dye)}
+  function frame(dt){wood();t+=dt;
+    if(doneT===null){y+=sp*dt*(1+next*.12);
+      if(next<marks.length&&y>marks[next]+22){hits.push(0);next++}
+      if(next>=marks.length||y>330){while(hits.length<marks.length)hits.push(0);doneT=t}}
+    cx.fillStyle='#ecdcb6';cx.fillRect(X,60,170,280);cx.fillStyle='#d9c79c';cx.fillRect(X,60,14,280);
+    cx.strokeStyle='#5a3d22';cx.lineWidth=2;cx.beginPath();cx.moveTo(X+7,60);cx.lineTo(X+7,340);cx.stroke();
+    marks.forEach((m,i)=>{cx.fillStyle=i<hits.length?(hits[i]>=70?'#d8b46a':hits[i]>0?'#b08a55':'#a0453a'):'#3a2716';cx.beginPath();cx.arc(X+7,m,6,0,7);cx.fill()});
+    if(doneT===null){cx.strokeStyle='#cfd3da';cx.lineWidth=3;cx.beginPath();cx.moveTo(X-30,y);cx.lineTo(X+40,y);cx.stroke()}
+    if(doneT!==null){const k=Math.min(1,(t-doneT)/0.8);
+      if(img&&img.complete&&img.naturalWidth){cx.globalAlpha=k;cx.drawImage(img,W/2+60,90+(1-k)*30,176,220);cx.globalAlpha=1}
+      else{cx.fillStyle=`rgba(90,40,30,${k})`;cx.fillRect(W/2+70,100,150,210)}
+      label('Cover pressed on',40,'#e7c77c');
+      if(t-doneT>1.1&&!sent){sent=1;nextStep(hits.reduce((a,b2)=>a+b2,0)/marks.length)}}}
+  function stitch(){if(doneT!==null||next>=marks.length)return;const d=Math.abs(y-marks[next]);hits.push(d>22?0:Math.max(0,100-d*3.5));next++}
+  return{frame,down:stitch};
+}
+let tt=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>refresh());
+updateCount();updPurse();
+}
+</script>
+</body>
+</html>

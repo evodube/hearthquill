@@ -1,0 +1,26 @@
+# Runs only when started by hand (Actions > build > Run workflow) or on a v* tag, never on a plain push.
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: lukka/get-cmake@latest
+      - uses: lukka/run-vcpkg@v11
+        with: { vcpkgGitCommitId: 9e9be484ab61b01fc9180a45d04c7c661d9e69b3 }
+      - run: cmake --preset release
+      - run: cmake --build --preset release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist/SKSE/Plugins/Hearthquill -Force | Out-Null
+          Copy-Item build/Hearthquill.dll dist/SKSE/Plugins/
+          Copy-Item data/* dist/ -Recurse
+          Copy-Item preview/index.html, preview/assets dist/SKSE/Plugins/Hearthquill/ -Recurse
+          Copy-Item CREDITS.md dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: Hearthquill, path: dist }
