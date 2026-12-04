@@ -27,7 +27,7 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
 - `BookText` detours `BookMenu::OpenMenu_Impl` (IDs 50122 / 51053) so pool books open with the player's text.
 - `Serialization` keeps drafts, library, printed stock, sales and reputation in the co-save.
 - `Overlay` + `Menu`: the menu, drawn natively with ImGui over the game (no other mod needed), as Hearthsworn's classic
-  ledger is. F6 (`Hearthquill.ini` iMenuKey) opens and closes it, using the press opens the Print tab. It is the
+  ledger is. F6 (`Hearthquill.ini` iMenuKey) opens and closes it. It is the
   preview's menu: same tabs, wording, palette and fonts, and each action is the preview's function ported onto the same
   state object.
 - `Book`: the preview's tokenize / paginate / page layout on the same page box and font (`tests/pages_test.py`).
@@ -35,7 +35,7 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
   Show tags; word wrap, caret, selection, mouse, clipboard, undo/redo). Reads and writes the preview's markup exactly
   (`tests/markup_test.py`).
 - `Reader`: the two-page spread for Preview and Read, with the preview's half-page fold turn, pager and Page box.
-- `Sync`: applies each change of that state to the game (gold, vanilla materials, the bought press, a newly bound book's
+- `Sync`: applies each change of that state to the game (gold, vanilla materials, the bought press (owned only: printing is done from the menu, nothing is placed in the world), a newly bound book's
   pool form and the bound original).
 - `PressRig` moves the press nodes (HQ_Carriage, HQ_Lever, HQ_Screw, HQ_Platen, HQ_Tympan, HQ_Frisket, HQ_Sheet) with the preview's numbers.
 

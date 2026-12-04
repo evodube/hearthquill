@@ -93,10 +93,8 @@ namespace hq::sync
 				st.pageInv[it.key] = n;
 			}
 		// the press, bought for 1,000g
-		if (j.value("press", false) && !st.pressOwned) {
-			st.pressOwned = true;
-			st.pressRef = press::PlaceNearPlayer();
-		}
+		// the press, bought for 1,000g: owned, and used from the menu (nothing is set down in the world)
+		if (j.value("press", false) && !st.pressOwned) st.pressOwned = true;
 		const int levelBefore = LevelOf(st.xp);
 		st.page = j.dump();
 		st.Parse();

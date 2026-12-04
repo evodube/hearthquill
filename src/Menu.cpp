@@ -438,7 +438,7 @@ namespace hq::menu
 			if (!S.value("press", false)) {
 				ImGui::BeginChild("locked", { 620, 230 }, true);
 				Heading("No press yet");
-				ImGui::TextWrapped("Printing copies takes a printing press. Buy one and it's set down in front of you; use it to print.");
+				ImGui::TextWrapped("Printing copies takes a printing press. Buy one and print from here, any time the menu is open.");
 				if (Btn("Buy a printing press, 1,000g", true)) {
 					if (S.value("gold", 0) < kPressCost) g_pressWarn = "You need 1,000 gold.";
 					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); }
@@ -529,7 +529,7 @@ namespace hq::menu
 				if (nl != std::string::npos) ImGui::TextWrapped("%s", res.c_str() + nl + 1);
 			} else {
 				Heading("The press is ready");
-				ImGui::TextWrapped("Pick a book and how many copies, then start printing at the press.");
+				ImGui::TextWrapped("Pick a book and how many copies, then start printing.");
 			}
 			ImGui::Spacing();
 			ImGui::TextColored(DIM, "Press model: \"Colonial Printing Press\" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim.");
