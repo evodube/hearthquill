@@ -16,6 +16,11 @@ namespace hq::overlay
 
 	struct Fonts { ImFont* ui = nullptr; ImFont* uiBig = nullptr; ImFont* head = nullptr; ImFont* headBig = nullptr; ImFont* book = nullptr; ImFont* bookItalic = nullptr; };
 	const Fonts& GetFonts();
+	// the print run's interface, as Hearthenchant and Hearthedging draw theirs: Barlow Condensed at their 1080p sizes,
+	// scaled with the screen (UiScale)
+	struct RunFonts { ImFont *g13 = nullptr, *g15 = nullptr, *g16 = nullptr, *g17 = nullptr, *g18 = nullptr, *g19 = nullptr, *g21 = nullptr, *g30 = nullptr, *g46 = nullptr; };
+	const RunFonts& GetRunFonts();
+	float UiScale();
 	// a PNG under Data\SKSE\Plugins\Hearthquill (render thread; cached; null if missing)
 	ID3D11ShaderResourceView* Texture(const std::string& relPath, int* w = nullptr, int* h = nullptr);
 }

@@ -41,7 +41,21 @@ namespace hq::print
 
 		// what the HUD shows (written on the main thread, read on the render thread)
 		std::mutex g_hudMtx;
-		struct Hud { std::string title, hint, label; int labelKind = 0; bool showDone = false, gauge = false; float p = 0; int step = 0; } g_hud;
+		// the interface as Hearthenchant and Hearthedging draw theirs: the step and its meter up top, the hint and the
+		// four steps' scores along the bottom, the keys bottom right, the result card at the end
+		struct Hud
+		{
+			std::string title, hint, label, sheet; int labelKind = 0; bool showDone = false; int step = 0; std::string bindPhase;
+			bool meter = false; float n = 0, z0 = 0, z1 = 0; bool redEnd = false;   // the track: value, the good band, the end
+			double scores[4]{}; int done = 0;
+			bool mark = false; V markAt{};                                   // the next hole: a glowing ring on the paper
+			bool thread = false, tail = false; V eye{}, anchor{};            // the string, from the needle's eye
+			bool glue = false; std::vector<char> paste;                      // the paste brushed on so far
+			bool result = false; std::string resTitle, resGrade, resLine; double resAvg = 0; int resGradeIdx = 1;
+		} g_hud;
+		std::atomic<bool> g_confirm{ false }, g_finishClicked{ false };
+		void Meter(float n, float z0 = 0, float z1 = 0, bool redEnd = false) { std::lock_guard lk(g_hudMtx); g_hud.meter = true; g_hud.n = n; g_hud.z0 = z0; g_hud.z1 = z1; g_hud.redEnd = redEnd; }
+		void NoMeter() { std::lock_guard lk(g_hudMtx); g_hud.meter = false; }
 
 		// ---------------------------------------------------------------- the run
 		struct Prop { Scene::Id id = -1; };
@@ -59,7 +73,7 @@ namespace hq::print
 
 		// press state (the preview's press.*)
 		double bedTarget = 0, carX = 0, tympanA = 0, frisketA = 0, pullP = 0, drumA = 0;
-		double sheetX = 0, sheetY = 0, sheetLift = 0; bool sheetShown = false, sheetPrinted = false;
+		double sheetX = 0, sheetY = 0, sheetLift = 0, flipA = 0; bool sheetShown = false, sheetPrinted = false;
 		Scene::Id idFrame, idScrew, idLever, idPlaten, idCarriage, idTympan, idFrisket, idForme, idSheet, idSheetP, idFloor;
 		Scene::Id idRoller, idDrum, idAwl, idNeedle, idBrush, idShears, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idBook;
 		Scene::Id idMark[5], idHole[5], idSew[6];
@@ -139,34 +153,52 @@ namespace hq::print
 			Scene::Place(idTympan, tym, qT);
 			Scene::Place(idFrisket, fri, qF);
 			Scene::Place(idForme, car + V{ 0, 0, BEDTOP + .15 - 55.7 }, {});
-			const V sp = car + V{ sheetX, sheetY, BEDTOP + .15 - 55.7 + .12 + sheetLift };
-			Scene::Place(sheetPrinted ? idSheetP : idSheet, sp, {});
-			Scene::Hide(idSheet, !sheetShown || sheetPrinted);
-			Scene::Hide(idSheetP, !sheetShown || !sheetPrinted);
+			// printed, the ink is on the underside (it lay on the type): the sheet is turned over to show it, about its
+			// long edge, the blank back going over until it stands on edge, then the printed face coming down
+			const V sp = car + V{ sheetX, sheetY, BEDTOP + .15 - 55.7 + .12 + sheetLift + std::sin(flipA) * 15 };
+			const bool face = sheetPrinted && flipA >= PI / 2;
+			Scene::Place(face ? idSheetP : idSheet, sp, RotX(face ? flipA - PI : flipA));
+			Scene::Hide(idSheet, !sheetShown || face);
+			Scene::Hide(idSheetP, !sheetShown || !face);
 		}
 
 		void NextStep(double score);
+		// a run of n copies prints n sheets: each is laid and pulled (the type inked once); their scores are averaged
+		int g_sheet = 0; double g_paperSum = 0, g_pullSum = 0;
+		void StartStep(int i);
 
 		// ================================================================ 1. ink the type (P3.ink)
 		struct Ink { bool drag = false; double dx = 0, dz = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + RR + 5; } ink;
 		double FormeX() { return BEDX + carX; }
+		// the roller turns to the way it's pushed (its axle across the stroke, either way round), rolls as far as it goes
+		// and inks the band under its length
+		double rollA = 0;
 		void Roll(double ax, double az, double bx, double bz)
 		{
-			const double fx0 = FormeX(), dz = bz - az, HL = RL / 2;
-			const int    steps = std::max(1, (int)std::ceil(std::abs(dz) / .2));
+			const double fx0 = FormeX(), mx = bx - ax, mz = bz - az, L = std::hypot(mx, mz), HL = RL / 2;
+			if (L < 1e-4) return;
+			if (L > .15) {
+				double want = std::atan2(mx, mz);
+				if (want > PI / 2) want -= PI; else if (want <= -PI / 2) want += PI;
+				double dA = want - rollA; dA = std::atan2(std::sin(dA), std::cos(dA));
+				if (dA > PI / 2) dA -= PI; else if (dA < -PI / 2) dA += PI;
+				rollA += dA * std::min(1.0, L * .35);
+			}
+			const double axX = std::cos(rollA), axZ = -std::sin(rollA);   // the axle
+			const double dvX = std::sin(rollA), dvZ = std::cos(rollA);    // the way it rolls
+			const int    steps = std::max(1, (int)std::ceil(L / .2));
 			for (int k = 0; k < steps; ++k) {
-				const double x = ax + (bx - ax) * (k + .5) / steps, z = az + dz * (k + .5) / steps, d = std::abs(dz) / steps;
+				const double x = ax + mx * (k + .5) / steps, z = az + mz * (k + .5) / steps, d = L / steps;
 				for (int r = 0; r < ROWS; ++r) {
 					const double czp = -15 + (r + .5) * 30 / ROWS;
-					if (std::abs(czp - z) > .6) continue;
 					for (int c = 0; c < COLS; ++c) {
 						if (!InCell(c, r)) continue;
-						const double cxp = fx0 + 22 - (c + .5) * 44 / COLS;
-						if (std::abs(cxp - x) < HL) cov[r * COLS + c] += (float)(d * .283);
+						const double cxp = fx0 + 22 - (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;
+						if (std::abs(rx * dvX + rz * dvZ) <= .6 && std::abs(rx * axX + rz * axZ) < HL) cov[r * COLS + c] += (float)(d * .283);
 					}
 				}
 			}
-			drumA += dz / RR;
+			drumA += (mx * dvX + mz * dvZ) / RR;
 		}
 		struct InkScore { double even; int heavy; double score; };
 		InkScore ScoreInk()
@@ -184,7 +216,7 @@ namespace hq::print
 			View("ink"); bedTarget = 0; sheetShown = false;
 			for (int r = 0; r < ROWS; ++r) lens[r] = r == 0 ? 12 : r % 4 == 3 ? 13 + ((r * 7) % 6) : COLS;
 			std::fill(std::begin(cov), std::end(cov), 0.f);
-			ink = {};
+			ink = {}; rollA = 0;
 			Scene::Hide(idRoller, false); Scene::Hide(idDrum, false);
 			DrawForme(false);
 			std::lock_guard lk(g_hudMtx); g_hud.showDone = true;
@@ -205,6 +237,7 @@ namespace hq::print
 			const auto s = ScoreInk();
 			char b[96]; std::snprintf(b, sizeof b, "Even coverage %d%%%s", (int)std::round(s.even * 100), s.heavy ? (" \xC2\xB7 " + std::to_string(s.heavy) + " over-inked").c_str() : "");
 			Label(b, s.heavy ? 2 : 0);
+			Meter((float)s.even, .85f, 1.f);
 			double hx, hz;
 			const bool hit = HitY(BEDTOP + .15, hx, hz);
 			const double YR = BEDTOP + .15 + RR;
@@ -215,16 +248,16 @@ namespace hq::print
 				ink.rx = hx; ink.rz = hz; ink.ry = ink.drag ? YR : YR + 5;
 			}
 			if (released) { ink.drag = false; DrawForme(false); }
-			Scene::Place(idRoller, L(ink.rx, ink.ry, ink.rz), {});
-			Scene::Place(idDrum, L(ink.rx, ink.ry, ink.rz), RotX(drumA));
+			Scene::Place(idRoller, L(ink.rx, ink.ry, ink.rz), RotY3(rollA));
+			Scene::Place(idDrum, L(ink.rx, ink.ry, ink.rz), RotY3(rollA) * RotX(drumA));
 		}
 
 		// ================================================================ 2. lay the paper (P3.paper)
 		struct Paper { bool drag = false, placed = false; double hx = 0, hz = 0, x0 = 0, y0 = 0; } paper;
 		void PaperStart()
 		{
-			View("ink"); bedTarget = 0; Label("Drag the sheet onto the inked type");
-			sheetShown = true; sheetPrinted = false; sheetX = 0; sheetY = -34; sheetLift = 6; paper = {};
+			View("ink"); bedTarget = 0; Label("Drag the sheet onto the inked type"); NoMeter();
+			sheetShown = true; sheetPrinted = false; flipA = 0; sheetX = 0; sheetY = -34; sheetLift = 6; paper = {};
 		}
 		void PaperFrame(double dt, bool down, bool pressed, bool released)
 		{
@@ -240,45 +273,53 @@ namespace hq::print
 				// frisket and tympan fold down over the sheet, then the rounce runs the carriage in under the platen
 				After(.6, [d] {
 					Label(""); View("pull");
-					TweenTo(frisketA, DEG(-134), .7, [d] { TweenTo(tympanA, DEG(-136), .9, [d] { bedTarget = -BEDX; After(1.4, [d] { NextStep(100 - d * 4); }); }); });
+					TweenTo(frisketA, DEG(-134), .7, [d] { TweenTo(tympanA, DEG(-136), .9, [d] { bedTarget = -BEDX; After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
 				});
 			}
 		}
 
 		// ================================================================ 3. pull the press (P3.pull): two pulls
-		struct Pull { bool drag = false, ready = false, torn = false; float startX = 0; double want = 0; int pull = 0; double doneV = -1; std::vector<double> scores; } pl;
+		struct Pull { bool drag = false, ready = false; float startX = 0; double want = 0; int pull = 0; double doneV = -1; std::vector<double> scores; } pl;
 		void PullStart()
 		{
 			View("pull"); Label("First pull"); pl = {}; pullP = 0;
 			After(.5, [] { pl.ready = true; });
-			std::lock_guard lk(g_hudMtx); g_hud.gauge = true;
+			Meter(0, .66f, .80f, true);
 		}
 		void PullRelease()
 		{
 			if (pl.doneV >= 0) return;
 			pl.drag = false;
 			const double lo = .66, hi = .80, mid = (lo + hi) / 2, hw = (hi - lo) / 2, d = std::abs(pullP - mid);
-			pl.doneV = pl.torn ? 10 : d <= hw ? 100 - d / hw * 25 : std::max(0.0, 75 - (d - hw) * 420);
+			// the press never fails: hauled to the end the bar just stops, a heavy impression; too light a faint one
+			pl.doneV = d <= hw ? 100 - d / hw * 25 : std::max(25.0, 75 - (d - hw) * 420);
 			pl.scores.push_back(pl.doneV);
-			Label(pl.torn ? "The paper tore" : pl.doneV >= 75 ? "A clean impression" : "Uneven impression", pl.torn || pl.doneV < 50 ? 2 : 1);
+			Label(pl.doneV >= 75 ? "A clean impression" : pullP > hi ? "Too hard: a heavy impression" : "Too light: a faint impression", pl.doneV < 50 ? 2 : 1);
 			After(.9, [] {
-				if (pl.pull == 0 && !pl.torn) { pl.pull = 1; pl.doneV = -1; pl.ready = false; Label("Second pull"); After(.5, [] { pl.ready = true; }); return; }
-				{ std::lock_guard lk(g_hudMtx); g_hud.gauge = false; }
+				if (pl.pull == 0) { pl.pull = 1; pl.doneV = -1; pl.ready = false; Label("Second pull"); After(.5, [] { pl.ready = true; }); return; }
+				NoMeter();
 				double avg = 0; for (double s : pl.scores) avg += s; avg /= pl.scores.size();
 				Label(""); bedTarget = 0; View("ink");
-				const bool torn = pl.torn;
-				After(1.1, [avg, torn] { TweenTo(tympanA, 0, .9, [avg, torn] { TweenTo(frisketA, 0, .7); sheetPrinted = !torn; After(.9, [avg] { NextStep(avg); }); }); });
+				// the tympan and frisket come up, the sheet is lifted off the type and turned over to show the print
+				After(1.1, [avg] { TweenTo(tympanA, 0, .9, [avg] { TweenTo(frisketA, 0, .7, [avg] {
+					sheetPrinted = true; Label("Turned over: the printed page");
+					TweenTo(flipA, PI, 1.1, [avg] { After(1.2, [avg] {
+						Label(""); g_pullSum += avg;
+						if (++g_sheet < g_copies) { sheetShown = false; StartStep(1); return; }   // the next sheet
+						g_scores.push_back(g_paperSum / g_copies); NextStep(g_pullSum / g_copies);
+					}); });
+				}); }); });
 			});
 		}
 		void PullFrame(double dt, float mx, bool down, bool pressed, bool released)
 		{
 			float sw, sh; Overlay::ScreenSize(sw, sh);
 			if (pressed && pl.doneV < 0 && pl.ready) { pl.drag = true; pl.startX = mx; pl.want = pullP; }
-			if (pl.drag && down) pl.want = std::clamp((mx - pl.startX) / (sw * .45), 0.0, 1.02);
-			if (pl.drag && pl.doneV < 0) { pullP += (pl.want - pullP) * std::min(1.0, dt * 14); if (pullP >= 1) { pullP = 1; pl.torn = true; PullRelease(); } }
+			if (pl.drag && down) pl.want = std::clamp((mx - pl.startX) / (sw * .45), 0.0, 1.0);
+			if (pl.drag && pl.doneV < 0) pullP = std::min(1.0, pullP + (pl.want - pullP) * std::min(1.0, dt * 14));   // the bar stops at its end
 			else if (pullP > 0) pullP = std::max(0.0, pullP - dt * (pl.doneV < 0 ? .8 : 1.4));
 			if (released && pl.drag) { if (pullP > .08) PullRelease(); pl.drag = false; }
-			std::lock_guard lk(g_hudMtx); g_hud.p = (float)pullP;
+			if (pl.doneV < 0 || pl.pull == 0) Meter((float)pullP, .66f, .80f, true);
 		}
 
 		// ================================================================ 4. bind the book (P3.bind)
@@ -287,11 +328,12 @@ namespace hq::print
 			std::string phase = "punch";
 			int next = 0, si = 0;
 			double holes[5][2];         // x, z
-			double hitT = -9, awX = 0, awZ = 0;
+			double hitT = -9, awX = 0, awZ = 0; bool pushing = false; float pushY = 0; double depth = 0;
 			std::vector<std::pair<double, double>> per; std::vector<char> cut;   // the chalk line's points, cut or not
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
-			double shX = 0, shZ = 0, shA = 0;
+			bool sewing = false, sewShown = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0;
+			double shX = 0, shZ = 0, shA = 0, shWant = 0; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
 			double fold = 0, foldBase = 0, foldDragX = 0, pT = 0; bool coverShown = false, sent = false;
@@ -300,9 +342,7 @@ namespace hq::print
 		double TOP() { return Y0 + 3.42; }
 		void ShowMark()
 		{
-			for (int k = 0; k < 5; ++k) Scene::Hide(idMark[k], true);
-			const int k = bd.phase == "punch" ? bd.next : bd.phase == "sew" ? bd.si : -1;
-			if (k >= 0 && k < 5) Scene::Hide(idMark[k], false);
+			for (int k = 0; k < 5; ++k) Scene::Hide(idMark[k], true);   // (the old gold discs: the HUD draws a glowing ring instead)
 		}
 		void PlaceBlock()   // the block and everything on it ride together (the preview attaches the string to it)
 		{
@@ -322,7 +362,7 @@ namespace hq::print
 			Scene::Hide(idBlock, false);
 			PlaceBlock();
 			Scene::Hide(idAwl, false); bd.awX = bd.holes[0][0] - 3; bd.awZ = bd.holes[0][1];
-			Label("Punch the holes along the spine: click each gold mark");
+			Label("Punch the holes: hold on the glowing mark and push down");
 			ShowMark();
 			// the chalk outline's points (opened cover plus turn-in): every half unit round the rectangle
 			for (double x = -OX; x <= OX; x += .5) { bd.per.push_back({ x, -OZ }); bd.per.push_back({ x, OZ }); }
@@ -330,6 +370,116 @@ namespace hq::print
 			bd.cut.assign(bd.per.size(), 0);
 			bd.glue.assign(24 * 12, 0);
 		}
+		// ---- the hide and the cover, painted live as the preview's drawHide() and paste() do: the plain leather
+		// (Bind\hide.raw, made by art/hide_base.py), the chalk line where it isn't cut yet, the cuts, the paste
+		struct Pix { int w = 0, h = 0; std::vector<std::uint8_t> px; };
+		Pix g_hideBase;
+		ID3D11ShaderResourceView *g_hideTex = nullptr, *g_coverTex = nullptr, *g_cleanTex = nullptr;
+		double g_hideDrawn = -1, g_coverDrawn = -1; bool g_hideDirty = false, g_coverDirty = false, g_hideCleared = false;
+		constexpr int HPW = 660, HPH = 480, CVW = 435, CVH = 270, CV0X = 112, CV0Y = 105;   // the hide's canvas; the cover's slice of it
+		bool LoadHideBase()
+		{
+			if (!g_hideBase.px.empty()) return true;
+			std::ifstream f("Data\\SKSE\\Plugins\\Hearthquill\\Bind\\hide.raw", std::ios::binary);
+			std::uint32_t wh[2]{};
+			if (!f.read(reinterpret_cast<char*>(wh), 8) || wh[0] != HPW || wh[1] != HPH) { logger::warn("Bind\\hide.raw missing: the hide keeps its own texture"); return false; }
+			g_hideBase.w = HPW; g_hideBase.h = HPH; g_hideBase.px.resize((std::size_t)HPW * HPH * 4);
+			f.read(reinterpret_cast<char*>(g_hideBase.px.data()), g_hideBase.px.size());
+			return true;
+		}
+		void Blend(std::vector<std::uint8_t>& px, int W, int H, int x, int y, int r, int g, int b, float a)
+		{
+			if (x < 0 || y < 0 || x >= W || y >= H) return;
+			auto* p = &px[((std::size_t)y * W + x) * 4];
+			if (p[3] < 128) return;   // off the hide
+			p[0] = (std::uint8_t)(p[0] * (1 - a) + r * a); p[1] = (std::uint8_t)(p[1] * (1 - a) + g * a); p[2] = (std::uint8_t)(p[2] * (1 - a) + b * a);
+		}
+		// a round-capped stroke: every pixel within w/2 of the segment takes the colour once
+		void Stroke(std::vector<std::uint8_t>& px, std::vector<char>& hit, int W, int H, double x0, double y0, double x1, double y1, double w, int r, int g, int b, float a)
+		{
+			const double R = w / 2, dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy;
+			for (int y = (int)std::floor(std::min(y0, y1) - R); y <= (int)std::ceil(std::max(y0, y1) + R); ++y)
+				for (int x = (int)std::floor(std::min(x0, x1) - R); x <= (int)std::ceil(std::max(x0, x1) + R); ++x) {
+					if (x < 0 || y < 0 || x >= W || y >= H) continue;
+					const double t = L2 > 0 ? std::clamp(((x + .5 - x0) * dx + (y + .5 - y0) * dy) / L2, 0.0, 1.0) : 0;
+					if (std::hypot(x + .5 - (x0 + dx * t), y + .5 - (y0 + dy * t)) > R) continue;
+					char& h = hit[(std::size_t)y * W + x];
+					if (h) continue;
+					h = 1; Blend(px, W, H, x, y, r, g, b, a);
+				}
+		}
+		void Swap(ID3D11ShaderResourceView*& slot, ID3D11ShaderResourceView* srv)
+		{
+			if (slot) g_oldTex.push_back({ 4, slot });
+			slot = srv;
+		}
+		double HPX(double x) { return (x - (TX + 12) + 33) * 10; }   // the hide's canvas (the preview's px())
+		double HPY(double z) { return (z - (TZ - 14) + 24) * 10; }
+		void DrawHide()
+		{
+			if (!LoadHideBase()) return;
+			auto px = g_hideBase.px;
+			const double hx = TX + 12, hz = TZ - 14;
+			// the chalk line, dashed (9 on, 7 off), gone wherever it has been cut; the spine folds marked faintly
+			std::vector<char> cutNear((std::size_t)HPW * HPH, 0), hit((std::size_t)HPW * HPH, 0);
+			for (std::size_t i = 0; i < bd.per.size(); ++i)
+				if (bd.cut[i]) { const int cx = (int)HPX(bd.per[i].first + hx), cy = (int)HPY(bd.per[i].second + hz);
+					for (int y = cy - 6; y <= cy + 6; ++y) for (int x = cx - 6; x <= cx + 6; ++x) if (x >= 0 && y >= 0 && x < HPW && y < HPH) cutNear[(std::size_t)y * HPW + x] = 1; }
+			const double x0 = HPX(hx - OX), y0 = HPY(hz - OZ), x1 = HPX(hx + OX), y1 = HPY(hz + OZ);
+			const double corner[5][2] = { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 }, { x0, y0 } };
+			double run = 0;
+			for (int e = 0; e < 4; ++e) {
+				const double ax = corner[e][0], ay = corner[e][1], bx = corner[e + 1][0], by = corner[e + 1][1], L = std::hypot(bx - ax, by - ay);
+				for (double t = 0; t < L; t += 1, run += 1) {
+					if (std::fmod(run, 16.0) >= 9) continue;
+					const double x = ax + (bx - ax) * t / L, y = ay + (by - ay) * t / L;
+					if (cutNear[(std::size_t)std::clamp((int)y, 0, HPH - 1) * HPW + std::clamp((int)x, 0, HPW - 1)]) continue;
+					Stroke(px, hit, HPW, HPH, x, y, x, y, 4, 245, 238, 220, .95f);
+				}
+			}
+			std::fill(hit.begin(), hit.end(), 0);
+			for (const double dx : { -SP, SP })
+				for (double y = HPY(hz - OZ + 2); y < HPY(hz + OZ - 2); y += 16)
+					Stroke(px, hit, HPW, HPH, HPX(hx + dx), y, HPX(hx + dx), std::min(y + 9, HPY(hz + OZ - 2)), 1.5, 240, 232, 210, .4f);
+			// the cuts: a pale raw edge, a dark line down the middle where the leather parted
+			for (const auto [w, r, g, b, a] : { std::tuple{ 7.0, 232, 200, 150, .95f }, std::tuple{ 2.0, 26, 15, 8, 1.f } }) {
+				std::fill(hit.begin(), hit.end(), 0);
+				for (std::size_t i = 1; i < bd.trail.size(); ++i) {
+					const auto& p = bd.trail[i - 1]; const auto& q = bd.trail[i];
+					if (p.first > 1e8 || q.first > 1e8) continue;
+					Stroke(px, hit, HPW, HPH, HPX(p.first), HPY(p.second), HPX(q.first), HPY(q.second), w, r, g, b, a);
+				}
+			}
+			if (g_hideCleared)   // the cover taken out of it
+				for (int y = (int)y0 + 1; y < (int)y1 - 1; ++y) for (int x = (int)x0 + 1; x < (int)x1 - 1; ++x) px[((std::size_t)y * HPW + x) * 4 + 3] = 0;
+			if (auto* srv = Render3D::MakeTexture(HPW, HPH, px)) { Swap(g_hideTex, srv); Scene::LookOf(idHide).skin = srv; }
+		}
+		// the cut cover: its slice of the plain leather (no chalk, no cut marks), the paste a thin milky sheen over it
+		void DrawCover(bool paste)
+		{
+			if (!LoadHideBase()) return;
+			std::vector<std::uint8_t> px((std::size_t)CVW * CVH * 4);
+			for (int y = 0; y < CVH; ++y) for (int x = 0; x < CVW; ++x) {
+				const auto* s = &g_hideBase.px[((std::size_t)(y + CV0Y) * HPW + x + CV0X) * 4];
+				auto* d = &px[((std::size_t)y * CVW + x) * 4];
+				if (s[3] < 128) { d[0] = 0x4a; d[1] = 0x2f; d[2] = 0x1d; } else { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; }
+				d[3] = 255;
+			}
+			if (!paste) {
+				if (!g_cleanTex) g_cleanTex = Render3D::MakeTexture(CVW, CVH, px);
+				for (Scene::Id id : { idBack, idSpine, idFront }) Scene::LookOf(id).skin = g_cleanTex;
+				return;
+			}
+			std::vector<char> hit((std::size_t)CVW * CVH, 0);
+			const double cw = 2 * OX / 24 * 10;
+			for (int r = 0; r < 12; ++r) for (int c = 0; c < 24; ++c) {
+				if (!bd.glue[r * 24 + c]) continue;
+				const double cx = (c + .5) * 2 * OX / 24 * 10, cy = (r + .5) * 2 * OZ / 12 * 10;
+				Stroke(px, hit, CVW, CVH, cx, cy, cx, cy, cw * 2.1, 236, 226, 196, .22f);
+			}
+			if (auto* srv = Render3D::MakeTexture(CVW, CVH, px)) { Swap(g_coverTex, srv); for (Scene::Id id : { idBack, idSpine, idFront }) Scene::LookOf(id).skin = srv; }
+		}
+
 		void StartCut()
 		{
 			bd.phase = "cut"; View("cut");
@@ -337,6 +487,7 @@ namespace hq::print
 			for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], true);
 			Scene::Hide(idNeedle, true); Scene::Hide(idAwl, true);
 			Scene::Hide(idHide, false); Scene::Place(idHide, L(HX, Y0 + .12, HZ), {});
+			g_hideCleared = false; DrawHide();
 			Scene::Hide(idShears, false); bd.shX = HX - OX - 5; bd.shZ = HZ - OZ;
 			Label("Cut the cover from this run's Leather: shears along the chalk line");
 		}
@@ -365,9 +516,19 @@ namespace hq::print
 				for (std::size_t i = 0; i < bd.per.size(); ++i) if (std::hypot(bd.per[i].first + HX - px, bd.per[i].second + HZ - pz) < .9) bd.cut[i] = 1;
 			}
 			if (Ln > .05) { bd.devSum += d * n; bd.devN += n; }
-			if (Ln > .4) { const double want = std::atan2(cx - fx, cz - fz); double dA = want - bd.shA; dA = std::atan2(std::sin(dA), std::cos(dA)); if (std::abs(dA) > 2.6) dA = 0; bd.shA += dA * .35; }
+			// the blades point along the chalk line (its edge at the nearest point), the way the cut is going
+			{
+				const bool alongX = std::abs(std::abs(qz) - OZ) < 1e-6 && std::abs(qx) < OX - .4;
+				const double mx = cx - fx, mz = cz - fz;
+				double tx = alongX ? 1 : 0, tz = alongX ? 0 : 1;
+				const double m = tx * mx + tz * mz;
+				if (std::abs(m) > .05) bd.shSign = m < 0 ? -1 : 1;
+				tx *= bd.shSign; tz *= bd.shSign;
+				bd.shWant = std::atan2(tz, tx);
+			}
 			bd.trail.push_back({ cx, cz });
 			bd.shX = cx; bd.shZ = cz;
+			g_hideDirty = true;
 		}
 		double CutCoverage() { double s = 0; for (char c : bd.cut) s += c; return s / bd.per.size(); }
 		void FinishCut()
@@ -375,9 +536,12 @@ namespace hq::print
 			bd.cutScore = std::clamp((int)std::round(100 - std::max(0.0, bd.devSum / std::max(1.0, bd.devN) - .5) * 22), 0, 100);
 			Scene::Hide(idShears, true);
 			Label(bd.cutScore >= 80 ? "A clean cut" : bd.cutScore >= 50 ? "A little wavy" : "Ragged edges", bd.cutScore >= 50 ? 1 : 2);
+			g_hideCleared = true; DrawHide();
+			DrawCover(false);
 			After(.9, [] {
 				Scene::Hide(idHide, true); bd.phase = "glue"; View("cover");
 				for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, false);
+				DrawCover(true);
 				Scene::Hide(idBrush, false); bd.brX = HX + OX + 4; bd.brZ = HZ;
 				Label("Brush paste over the leather");
 			});
@@ -388,7 +552,7 @@ namespace hq::print
 			for (int r = 0; r < 12; ++r) for (int c = 0; c < 24; ++c) {
 				const double cx = -OX + (c + .5) * 2 * OX / 24, cz = -OZ + (r + .5) * 2 * OZ / 12;
 				char& g = bd.glue[r * 24 + c];
-				if (!g && std::hypot(cx - lx, cz - lz) < 3.4) g = 1;
+				if (!g && std::hypot(cx - lx, cz - lz) < 3.4) { g = 1; g_coverDirty = true; }
 				n += g;
 			}
 			return n / (24.0 * 12);
@@ -411,7 +575,7 @@ namespace hq::print
 			Scene::Hide(idBlock, false); for (int k = 0; k < 5; ++k) Scene::Hide(idHole[k], false); for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], false);
 			Label("Drag the sewn book onto the pasted leather");
 		}
-		void BindFrame(double dt, bool down, bool pressed, bool released)
+		void BindFrame(double dt, float my, bool down, bool pressed, bool released)
 		{
 			const auto& ph = bd.phase;
 			double hx, hz;
@@ -421,27 +585,61 @@ namespace hq::print
 				const double k = g_t - bd.hitT;
 				double& ax = bd.awX; double& az = bd.awZ;
 				if (ph == "punch") {
-					double ay = TOP() + 4;
-					if (k < .35) ay = TOP() + 4 - std::sin(k / .35 * PI) * 3.6;
-					else { ax += (bd.holes[tk][0] - ax) * std::min(1.0, dt * 8); az += (bd.holes[tk][1] - az) * std::min(1.0, dt * 8); }
-					Scene::Place(idAwl, L(ax, ay, az), {});
-				}
-				if (pressed && HitY(TOP(), hx, hz)) {
-					const int t = ph == "punch" ? bd.next : bd.si;
-					if (std::hypot(hx - bd.holes[t][0], hz - bd.holes[t][1]) > 3) { Label(ph == "punch" ? "Punch at the gold mark" : "Pass the needle through the gold-marked hole"); return; }
-					if (ph == "punch") {
-						ax = bd.holes[t][0]; az = bd.holes[t][1]; bd.hitT = g_t;
-						Scene::Hide(idHole[t], false);
-						if (++bd.next < 5) Label("Punched " + std::to_string(bd.next) + " of 5");
-						else { Scene::Hide(idAwl, true); bd.phase = "sew"; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn", 1); }
-						ShowMark();
-						return;
+					// held on the mark, the awl follows the mouse down; through the board it punches the hole
+					if (bd.pushing) {
+						float sw, sh; Overlay::ScreenSize(sw, sh);
+						if (down) bd.depth = std::clamp((my - bd.pushY) / (sh * .14), 0.0, 1.0);
+						if (down && bd.depth >= 1) {
+							const int t = bd.next;
+							bd.pushing = false; bd.hitT = g_t;
+							Scene::Hide(idHole[t], false);
+							if (++bd.next < 5) Label("Punched " + std::to_string(bd.next) + " of 5", 1);
+							else { Scene::Hide(idAwl, true); bd.phase = "sew"; bd.ndX = bd.holes[0][0] + 6; bd.ndY = TOP() + 10; bd.ndZ = bd.holes[0][1]; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn: click the glowing hole", 1); }
+							ShowMark();
+							return;
+						}
+						if (!down) { bd.pushing = false; Label("Push it all the way through", 2); }
+					} else {
+						bd.depth = std::max(0.0, bd.depth - dt * 4);   // springs back up
+						if (k > .35) { ax += (bd.holes[tk][0] - ax) * std::min(1.0, dt * 8); az += (bd.holes[tk][1] - az) * std::min(1.0, dt * 8); }
 					}
-					Scene::Place(idNeedle, L(bd.holes[t][0], TOP() + 2 + 6, bd.holes[t][1]), {});
-					if (bd.si >= 1) Scene::Hide(idSew[bd.si + 1], false);   // the run from the last hole and the wrap round the spine
-					++bd.si;
-					if (bd.si < 5) { Label("Stitch " + std::to_string(bd.si) + " of 5"); ShowMark(); }
-					else { ShowMark(); Scene::Hide(idNeedle, true); bd.phase = "tied"; Label("Tied off", 1); After(1.8, StartCut); }
+					Scene::Place(idAwl, L(ax, TOP() + 4 - bd.depth * 4.6, az), {});
+					Meter((float)bd.depth, 1.f, 1.f);
+				}
+				if (ph == "punch" && pressed && !bd.pushing && HitY(TOP(), hx, hz)) {
+					const int t = bd.next;
+					if (std::hypot(hx - bd.holes[t][0], hz - bd.holes[t][1]) > 3) { Label("Hold on the glowing mark", 2); return; }
+					bd.pushing = true; bd.pushY = my; bd.depth = 0; ax = bd.holes[t][0]; az = bd.holes[t][1];
+					Label("Push down");
+					return;
+				}
+				if (ph == "sew") {
+					// the needle (12 long, its middle at the origin) hovers over the next hole; sent, it goes down through
+					// the hole, comes up round the spine and draws the string tight, and the stitch is there
+					const double k = g_t - bd.sewT;
+					const int    t = bd.sewing ? bd.sewHole : std::min(bd.si, 4);
+					double nx = bd.ndX, ny = bd.ndY, nz = bd.ndZ;
+					if (bd.sewing) {
+						const double hx0 = bd.holes[t][0], hz0 = bd.holes[t][1];
+						if (k < .4) { nx = hx0; nz = hz0; ny = TOP() + 8 - std::sin(k / .4 * PI / 2) * 9; }               // down through
+						else if (k < .9) { const double u = (k - .4) / .5; nx = hx0 + std::sin(u * PI) * 6; nz = hz0; ny = TOP() - 1 + u * 13; }   // round the spine, up
+						else ny = TOP() + 12;
+						if (k >= .65 && !bd.sewShown) { bd.sewShown = true; if (t >= 1) Scene::Hide(idSew[t + 1], false); }   // the run from the last hole and the wrap
+						if (k >= 1.0) {
+							bd.sewing = false; ++bd.si;
+							if (bd.si < 5) Label("Stitch " + std::to_string(bd.si) + " of 5", 1);
+							else { Scene::Hide(idNeedle, true); bd.phase = "tied"; Label("Tied off", 1); After(1.8, StartCut); }
+						}
+					} else {
+						nx += (bd.holes[t][0] - nx) * std::min(1.0, dt * 6); nz += (bd.holes[t][1] - nz) * std::min(1.0, dt * 6);
+						ny += (TOP() + 8 + std::sin(g_t * 2.4) * .5 - ny) * std::min(1.0, dt * 6);
+					}
+					bd.ndX = nx; bd.ndY = ny; bd.ndZ = nz;
+					if (bd.phase == "sew") Scene::Place(idNeedle, L(nx, ny, nz), RotX(bd.sewing && k > .4 && k < .9 ? -.5 : 0));
+					if (pressed && !bd.sewing && bd.si < 5 && HitY(TOP(), hx, hz)) {
+						if (std::hypot(hx - bd.holes[bd.si][0], hz - bd.holes[bd.si][1]) > 3) { Label("Pass the needle through the glowing hole", 2); return; }
+						bd.sewing = true; bd.sewShown = false; bd.sewT = g_t; bd.sewHole = bd.si;
+					}
 				}
 				return;
 			}
@@ -455,8 +653,16 @@ namespace hq::print
 					if (c >= .97) { bd.drag = false; bd.phase = "cutdone"; FinishCut(); }
 				} else if (!bd.drag) { bd.shX = hx; bd.shZ = hz; }
 				if (released) bd.drag = false;
-				const double lift = bd.drag ? .12 : 3;
-				Scene::Place(idShears, L(bd.shX, Y0 + lift, bd.shZ), RotY3(bd.shA) * RotX(.28) * RotZ3(.95) * RotY3(-PI / 2), .32f);
+				// RuinsScissor01 lies flat with its blades along +x (tips at x 22, the rings at -22): stood up on its edge,
+				// tips a little down, turned to the cut. The cut is made at the crotch of the blades, ahead of the pivot.
+				{
+					double dA = bd.shWant - bd.shA; dA = std::atan2(std::sin(dA), std::cos(dA));
+					bd.shA += dA * std::min(1.0, dt * 14);
+				}
+				const double lift = bd.drag ? 1.7 : 4;
+				const double dx = std::cos(bd.shA), dz = std::sin(bd.shA);   // the blades' way, on the board (three's x, z)
+				const V at = L(bd.shX - dx * 2.2, Y0 + lift, bd.shZ - dz * 2.2);
+				Scene::Place(idShears, at, RotZL(-bd.shA) * RotYL(.18) * RotX(1.35), .32f);
 			} else if (ph == "glue") {
 				if (pressed) bd.drag = true;
 				if (released) bd.drag = false;
@@ -466,9 +672,7 @@ namespace hq::print
 					const double c = Paste(hx, hz);
 					Label("Pasted " + std::to_string((int)std::round(std::min(1.0, c / .92) * 100)) + "%");
 					if (c >= .92) {
-						bd.drag = false; bd.phase = "pasted"; Label("Pasted", 1);
-						for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, true);
-						for (Scene::Id id : { idBackP, idSpineP, idFrontP }) Scene::Hide(id, false);
+						bd.drag = false; bd.phase = "pasted"; Label("Pasted", 1); DrawCover(true); g_coverDirty = false;
 						After(.6, StartPlace);
 					}
 				}
@@ -479,8 +683,7 @@ namespace hq::print
 					bd.drag = false;
 					if (std::hypot(bd.bkX - bd.homeX, bd.bkZ - bd.homeZ) < 3.5) {
 						bd.bkX = bd.homeX; bd.bkY = bd.homeY; bd.bkZ = bd.homeZ; bd.phase = "fold";
-						for (Scene::Id id : { idBackP, idSpineP, idFrontP }) Scene::Hide(id, true);   // the outside shows clean leather
-						for (Scene::Id id : { idBack, idSpine, idFront }) Scene::Hide(id, false);
+						DrawCover(false);   // the outside shows clean leather
 						Label("Fold the leather over: drag the free side across the book", 1);
 					} else { bd.bkY = Y0 + 1.7 + .2; Label("Set it on the leather, spine to the fold line"); }
 				}
@@ -508,27 +711,35 @@ namespace hq::print
 				}
 				if (k > 2.4 && !bd.sent) { bd.sent = true; Label(""); NextStep(bd.cutScore); }
 			}
+			if (g_hideDirty && g_t - g_hideDrawn > .05 && ph == "cut") { g_hideDirty = false; g_hideDrawn = g_t; DrawHide(); }
+			if (g_coverDirty && g_t - g_coverDrawn > .05 && ph == "glue") { g_coverDirty = false; g_coverDrawn = g_t; DrawCover(true); }
 			PlaceRig();
 		}
 
 		// ================================================================ the run (startStep / finish)
 		const char* STEPS[4][2] = {
-			{ "Ink the type", "Roll the ink roller up and down the type: hold the button and drag. Even it out, don't flood it. Done when it's even." },
-			{ "Lay the paper", "Drag the sheet onto the inked type and let go; lined up, it lies square." },
-			{ "Pull the press", "Two pulls. Hold and drag right to haul the bar round; let go in the gold band. Pull to the end and the paper tears." },
-			{ "Bind the book", "Punch five holes along the spine and sew them; cut the cover from the hide along the chalk line; paste it, set the book on it and fold the leather over." } };
+			{ "Ink the type", "Roll the ink over the type: <b>hold and drag</b>, any way round. Even it out, don't flood it, then <b>Done</b>." },
+			{ "Lay the paper", "Drag the sheet onto the inked type and let go: lined up, it lies square. <b>Each copy is a sheet of its own.</b>" },
+			{ "Pull the press", "Two pulls. <b>Hold and drag right</b> to haul the bar round, and let go in the <b>gold band</b>." },
+			{ "Bind the book", "Punch the holes (<b>hold and push down</b>), sew them, cut the cover along the chalk, paste it, set the book on and fold the leather over." } };
 
 		void StartStep(int i)
 		{
 			g_step = i;
-			{ std::lock_guard lk(g_hudMtx); g_hud.step = i; g_hud.title = std::to_string(i + 1) + " of 4 \xC2\xB7 " + STEPS[i][0]; g_hud.hint = STEPS[i][1]; }
+			{
+				std::lock_guard lk(g_hudMtx); g_hud.step = i; g_hud.title = STEPS[i][0]; g_hud.hint = STEPS[i][1];
+				g_hud.sheet = (i == 1 || i == 2) && g_copies > 1 ? "Sheet " + std::to_string(g_sheet + 1) + " of " + std::to_string(g_copies) : "";
+			}
 			if (i == 0) InkStart(); else if (i == 1) PaperStart(); else if (i == 2) PullStart(); else BindStart();
 		}
 
 		void Finish();
+		void PutAway();
+		std::string g_result; bool g_resultUp = false;
 		void NextStep(double score)
 		{
 			g_scores.push_back(score);
+			{ std::lock_guard lk(g_hudMtx); for (std::size_t k = 0; k < g_scores.size() && k < 4; ++k) g_hud.scores[k] = g_scores[k]; g_hud.done = (int)g_scores.size(); }
 			if (g_scores.size() >= 4) Finish(); else After(.4, [n = (int)g_scores.size()] { StartStep(n); });
 		}
 
@@ -539,6 +750,7 @@ namespace hq::print
 			for (auto& [n, t] : g_oldTex) if (t) t->Release();
 			g_oldTex.clear();
 			if (g_formeTex) { g_formeTex->Release(); g_formeTex = nullptr; }
+			for (auto* t : { &g_hideTex, &g_coverTex, &g_cleanTex }) if (*t) { (*t)->Release(); *t = nullptr; }
 		}
 
 		// finish(): the copies go to the printed stock, the materials are used up; the menu comes back with the result
@@ -564,9 +776,23 @@ namespace hq::print
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);
 				result = gname + ": " + std::to_string(g_copies) + (g_copies > 1 ? " copies" : " copy") + " of \"" + b.value("title", "") + "\"\n" + hint;
 				sync::FromPage(j.dump());
+				// the result card, over the scene (Hearthenchant's): the menu comes back when it's put away
+				std::lock_guard lk(g_hudMtx);
+				g_hud.result = true; g_hud.resTitle = b.value("title", ""); g_hud.resGrade = gname;
+				g_hud.resGradeIdx = grade == rules::Grade::Smudged ? 0 : grade == rules::Grade::Good ? 1 : 2; g_hud.resAvg = avg;
+				char line[160];
+				std::snprintf(line, sizeof line, "<b>%d</b> %s \xC2\xB7 each worth <b>%lldg</b>", g_copies, g_copies > 1 ? "copies" : "copy", value);
+				g_hud.resLine = line;
+				g_hud.meter = false; g_hud.mark = g_hud.thread = g_hud.glue = false; g_hud.label.clear();
 			}
+			g_result = std::move(result);
+			g_resultUp = true;
+			if (!g_hud.result) PutAway();   // (no book to show: straight back)
+		}
+		void PutAway()
+		{
 			Close();
-			hq::menu::ShowResult(result);
+			hq::menu::ShowResult(g_result);
 			hq::overlay::Open("print");
 		}
 
@@ -585,7 +811,9 @@ namespace hq::print
 		auto& st = GetState();
 		if (book < 0 || book >= (int)st.lib.size()) return;
 		g_book = book; g_copies = std::max(1, copies); g_pages = std::max(1, pages);
-		g_scores.clear(); g_timers.clear(); g_tweens.clear(); g_t = 0;
+		g_scores.clear(); g_timers.clear(); g_tweens.clear(); g_t = 0; g_sheet = 0; g_paperSum = g_pullSum = 0;
+		g_resultUp = false; g_confirm = false; g_finishClicked = false; g_doneClicked = false;
+		{ std::lock_guard lk(g_hudMtx); g_hud = Hud{}; }
 		bedTarget = carX = tympanA = frisketA = pullP = drumA = 0; sheetShown = sheetPrinted = false;
 		Scene::Open();
 		auto add = [](const char* m) { return Scene::Add(std::string("Hearthquill\\Lab\\") + m + ".nif"); };
@@ -625,38 +853,383 @@ namespace hq::print
 
 	void Input(float x, float y, bool down) { std::lock_guard lk(g_inMtx); g_in = { x, y, down }; }
 
+	// ---------------------------------------------------------------- the interface: Hearthenchant's and Hearthedging's
+	namespace
+	{
+		const overlay::RunFonts* F = nullptr;
+		float S(float px) { return px * overlay::UiScale(); }
+		constexpr ImU32 kInkC = IM_COL32(235, 229, 214, 255), kDimC = IM_COL32(166, 159, 143, 255), kEmber = IM_COL32(255, 179, 90, 255);
+		constexpr ImU32 kOk = IM_COL32(159, 211, 138, 255), kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
+		ImU32 Alpha(ImU32 c, float a) { const int al = (int)(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.f, 1.f)); return (c & ~IM_COL32_A_MASK) | ((ImU32)al << IM_COL32_A_SHIFT); }
+		float TW(ImFont* f, const std::string& s) { return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, s.c_str()).x; }
+		std::string Upper(std::string s) { for (auto& c : s) c = (char)std::toupper((unsigned char)c); return s; }
+		float Measure(ImFont* f, const std::string& s, float track) { return TW(f, s) + (s.empty() ? 0 : (s.size() - 1) * track * f->FontSize); }
+		void Tracked(ImDrawList* dl, ImFont* f, ImVec2 p, ImU32 c, const std::string& s, float track)
+		{
+			for (char ch : s) {
+				const char b[2] = { ch, 0 };
+				dl->AddText(f, f->FontSize, ImVec2(p.x, p.y + S(2)), IM_COL32(0, 0, 0, 150), b);
+				dl->AddText(f, f->FontSize, p, c, b);
+				p.x += TW(f, b) + track * f->FontSize;
+			}
+		}
+		// a black band that fades at its ends, hairlines above and below that fade too
+		void Band(ImDrawList* dl, ImVec2 a, ImVec2 b)
+		{
+			const float w = b.x - a.x, e = w * .18f;
+			const ImU32 c0 = IM_COL32(0, 0, 0, 0), c1 = IM_COL32(0, 0, 0, 204);
+			dl->AddRectFilledMultiColor(a, ImVec2(a.x + e, b.y), c0, c1, c1, c0);
+			dl->AddRectFilled(ImVec2(a.x + e, a.y), ImVec2(b.x - e, b.y), c1);
+			dl->AddRectFilledMultiColor(ImVec2(b.x - e, a.y), b, c1, c0, c0, c1);
+			const ImU32 l0 = IM_COL32(235, 229, 214, 0), l1 = IM_COL32(235, 229, 214, 153);
+			const float x0 = a.x + w * .12f, x1 = b.x - w * .12f, xm = (x0 + x1) * .5f, h = std::max(1.f, overlay::UiScale());
+			for (const float y : { a.y, b.y - h }) {
+				dl->AddRectFilledMultiColor(ImVec2(x0, y), ImVec2(xm, y + h), l0, l1, l1, l0);
+				dl->AddRectFilledMultiColor(ImVec2(xm, y), ImVec2(x1, y + h), l1, l0, l0, l1);
+			}
+		}
+		void ShText(ImDrawList* dl, ImFont* f, ImVec2 p, ImU32 c, const std::string& s)
+		{
+			dl->AddText(f, f->FontSize, ImVec2(p.x, p.y + S(2)), IM_COL32(0, 0, 0, (int)(170 * ((c >> 24) & 255) / 255)), s.c_str());
+			dl->AddText(f, f->FontSize, p, c, s.c_str());
+		}
+		// a line with <b>...</b> runs in a colour of its own, centred
+		void RichC(ImDrawList* dl, ImFont* f, float cx, float y, ImU32 c, ImU32 em, const std::string& s, bool shadow = true)
+		{
+			std::vector<std::pair<std::string, ImU32>> runs; std::string buf; ImU32 cur = c;
+			for (std::size_t i = 0; i < s.size();) {
+				if (s.compare(i, 3, "<b>") == 0) { runs.push_back({ buf, cur }); buf.clear(); cur = em; i += 3; }
+				else if (s.compare(i, 4, "</b>") == 0) { runs.push_back({ buf, cur }); buf.clear(); cur = c; i += 4; }
+				else buf += s[i++];
+			}
+			runs.push_back({ buf, cur });
+			float w = 0; for (auto& r : runs) w += TW(f, r.first);
+			float x = cx - w * .5f;
+			for (auto& [t, col] : runs) { if (shadow) ShText(dl, f, ImVec2(x, y), col, t); else dl->AddText(f, f->FontSize, ImVec2(x, y), col, t.c_str()); x += TW(f, t); }
+		}
+		// a bar: its label and value above, a thin track
+		void Bar(ImDrawList* dl, float x, float y, float w, const std::string& label, double v, ImU32 fill, float a = 1.f, bool shown = true)
+		{
+			ImFont* f = F->g15;
+			dl->AddText(f, f->FontSize, ImVec2(x, y), Alpha(kDimC, a), label.c_str());
+			const std::string pv = shown ? std::to_string((int)std::round(std::clamp(v, 0.0, 1.0) * 100)) + "%" : "\xE2\x80\x93";
+			dl->AddText(f, f->FontSize, ImVec2(x + w - TW(f, pv), y), Alpha(kInkC, a), pv.c_str());
+			const float ty = y + f->FontSize * 1.45f, th = S(8);
+			dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w, ty + th), IM_COL32(255, 255, 255, (int)(18 * a)));
+			if (shown && v > .002) dl->AddRectFilled(ImVec2(x, ty), ImVec2(x + w * (float)std::clamp(v, 0.0, 1.0), ty + th), Alpha(fill, a));
+			dl->AddRect(ImVec2(x - 1, ty - 1), ImVec2(x + w + 1, ty + th + 1), IM_COL32(255, 255, 255, (int)(31 * a)));
+		}
+		void Pip(ImDrawList* dl, ImVec2 c, float r, ImU32 col, bool fill, bool dotIn = false)
+		{
+			const ImVec2 p[4] = { ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y) };
+			if (fill) dl->AddQuadFilled(p[0], p[1], p[2], p[3], col); else dl->AddQuad(p[0], p[1], p[2], p[3], col, std::max(1.f, S(1.4f)));
+			if (dotIn) dl->AddQuadFilled(ImVec2(c.x, c.y - r * .45f), ImVec2(c.x + r * .45f, c.y), ImVec2(c.x, c.y + r * .45f), ImVec2(c.x - r * .45f, c.y), col);
+		}
+		void Ornament(ImDrawList* dl, float cx, float y, float w)
+		{
+			const ImU32 c0 = IM_COL32(235, 229, 214, 0), c1 = IM_COL32(235, 229, 214, 178);
+			const float h = std::max(1.f, overlay::UiScale());
+			dl->AddRectFilledMultiColor(ImVec2(cx - w * .5f, y), ImVec2(cx, y + h), c0, c1, c1, c0);
+			dl->AddRectFilledMultiColor(ImVec2(cx, y), ImVec2(cx + w * .5f, y + h), c1, c0, c0, c1);
+			const float r = S(5.6f);
+			dl->AddQuadFilled(ImVec2(cx, y - r), ImVec2(cx + r, y), ImVec2(cx, y + r), ImVec2(cx - r, y), IM_COL32(0, 0, 0, 255));
+			dl->AddQuad(ImVec2(cx, y - r), ImVec2(cx + r, y), ImVec2(cx, y + r), ImVec2(cx - r, y), kInkC, h);
+		}
+		// an invisible window over a band, so its buttons take the mouse
+		bool BeginArea(const char* id, ImVec2 pos, ImVec2 size)
+		{
+			ImGui::SetNextWindowPos(pos); ImGui::SetNextWindowSize(size); ImGui::SetNextWindowBgAlpha(0);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+			const bool r = ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+			ImGui::PopStyleVar(2);
+			return r;
+		}
+		// a button: dark with a hairline border; the main one ember-brown
+		float ButtonW(const std::string& l) { return std::max(S(170), TW(F->g19, l) + S(28)); }
+		bool Button(const char* id, const std::string& l, float x, float y, bool main)
+		{
+			ImFont* f = F->g19;
+			const float w = ButtonW(l), h = S(46);
+			auto* dl = ImGui::GetWindowDrawList();
+			ImGui::SetCursorScreenPos(ImVec2(x, y));
+			const bool r = ImGui::InvisibleButton(id, ImVec2(w, h));
+			const bool hov = ImGui::IsItemHovered();
+			if (main) {
+				dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(58, 36, 20, 255), IM_COL32(58, 36, 20, 255), IM_COL32(34, 21, 12, 255), IM_COL32(34, 21, 12, 255));
+				dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), hov ? IM_COL32(220, 160, 100, 255) : IM_COL32(168, 112, 60, 255), S(2));
+			} else {
+				dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(10, 9, 8, 168), S(2));
+				dl->AddRect(ImVec2(x, y), ImVec2(x + w, y + h), hov ? IM_COL32(235, 229, 214, 153) : IM_COL32(235, 229, 214, 71), S(2));
+			}
+			dl->AddText(f, f->FontSize, ImVec2(x + (w - TW(f, l)) * .5f, y + (h - f->FontSize) * .5f), kInkC, l.c_str());
+			return r;
+		}
+		int Buttons(const char* id, const std::vector<std::pair<std::string, bool>>& bs, float cx, float y)
+		{
+			float total = 0; for (auto& [t, m] : bs) total += ButtonW(t) + S(12);
+			float x = cx - (total - S(12)) * .5f; int hit = -1;
+			ImGui::PushID(id);
+			for (std::size_t i = 0; i < bs.size(); ++i) {
+				ImGui::PushID((int)i);
+				if (Button("b", bs[i].first, x, y, bs[i].second)) hit = (int)i;
+				ImGui::PopID();
+				x += ButtonW(bs[i].first) + S(12);
+			}
+			ImGui::PopID();
+			return hit;
+		}
+		void Cursor()
+		{
+			auto& io = ImGui::GetIO(); auto* dl = ImGui::GetForegroundDrawList();
+			const ImVec2 m = io.MousePos; const float s = S(1);
+			const ImVec2 p[7] = { { m.x, m.y }, { m.x, m.y + 22 * s }, { m.x + 5.5f * s, m.y + 17 * s }, { m.x + 9.5f * s, m.y + 25 * s }, { m.x + 12.5f * s, m.y + 23.5f * s }, { m.x + 8.5f * s, m.y + 15.5f * s }, { m.x + 15.5f * s, m.y + 15.5f * s } };
+			dl->AddTriangleFilled(p[0], p[1], p[6], IM_COL32(241, 238, 232, 245));
+			dl->AddQuadFilled(p[2], p[3], p[4], p[5], IM_COL32(241, 238, 232, 245));
+			dl->AddPolyline(p, 7, IM_COL32(20, 16, 12, 255), ImDrawFlags_Closed, 1.4f * s);
+		}
+		void Crosshair()
+		{
+			auto* dl = ImGui::GetForegroundDrawList();
+			const ImVec2 c = ImGui::GetIO().MousePos; const float r = S(9), g = S(3);
+			for (const ImU32 col : { IM_COL32(0, 0, 0, 150), IM_COL32(241, 238, 232, 230) }) {
+				const float th = col == IM_COL32(0, 0, 0, 150) ? S(3.2f) : S(1.4f);
+				dl->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x - g, c.y), col, th); dl->AddLine(ImVec2(c.x + g, c.y), ImVec2(c.x + r, c.y), col, th);
+				dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y - g), col, th); dl->AddLine(ImVec2(c.x, c.y + g), ImVec2(c.x, c.y + r), col, th);
+			}
+		}
+
+		// ---- over the scene: the next hole's glowing ring (Hearthenchant's glowing mark: a soft glow and a thin white
+		// ring breathing round it, lying on the paper), and the needle's string
+		void Mark(ImDrawList* dl, const V& at, double t)
+		{
+			const double pu = .5 + .5 * std::sin(t * 5);
+			auto ring = [&](double r, std::vector<ImVec2>& out) {
+				out.clear();
+				for (int i = 0; i < 48; ++i) { const double a = i / 48.0 * 2 * PI; float x, y; if (!Scene::Project(at + V{ std::cos(a) * r, std::sin(a) * r, .05 }, x, y)) return false; out.push_back({ x, y }); }
+				return true;
+			};
+			std::vector<ImVec2> P;
+			for (int k = 5; k >= 1; --k)   // the glow: soft discs, fading out
+				if (ring((1.1 + pu * .25) * (.45 + k * .22), P)) dl->AddConvexPolyFilled(P.data(), (int)P.size(), IM_COL32(255, 214, 140, (int)(14 + (5 - k) * 9)));
+			if (ring(1.0 + pu * .3, P)) { dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(255, 236, 200, 110), ImDrawFlags_Closed, S(5)); dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(255, 255, 255, 235), ImDrawFlags_Closed, S(1.6f)); }
+		}
+		void Thread(ImDrawList* dl, const V& eye, const V& anchor, bool tail)
+		{
+			std::vector<ImVec2> P;
+			const double sag = tail ? 0 : std::min(3.0, (eye - anchor).Length() * .08);
+			for (int i = 0; i <= 24; ++i) {
+				const double u = i / 24.0;
+				V p = eye + (anchor - eye) * u;
+				p.z -= std::sin(u * PI) * sag;
+				if (tail) p.x += std::sin(u * PI * 1.5) * .6;
+				float x, y; if (!Scene::Project(p, x, y)) return; P.push_back({ x, y });
+			}
+			dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(40, 28, 16, 160), 0, S(3.2f));
+			dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(0xd8, 0xc0, 0x92, 255), 0, S(1.8f));
+		}
+
+		// ---- up top: the step, its meter, the running word, the four steps' marks
+		void Gauge(const Hud& h, float W)
+		{
+			auto* dl = ImGui::GetBackgroundDrawList();
+			const std::string t = Upper(h.title);
+			std::string sub = h.label.empty() ? (h.sheet.empty() ? "Step " + std::to_string(h.step + 1) + " of 4" : h.sheet) : h.label;
+			if (!h.label.empty() && !h.sheet.empty()) sub = h.sheet + " \xC2\xB7 " + h.label;
+			const ImU32 sc = h.labelKind == 1 ? kOk : h.labelKind == 2 ? kBad : kDimC;
+			ImFont* ft = F->g30; ImFont* fs = F->g17;
+			const float w = std::min(S(520), W * .9f), x0 = W * .5f - w * .5f, y0 = S(56);
+			const float th = S(12), trackH = h.meter ? th + S(12) + S(6) : 0;
+			const float hgt = S(8) + ft->FontSize * 1.05f + S(8) + trackH + fs->FontSize * 1.45f + S(10);
+			Band(dl, ImVec2(x0, y0), ImVec2(x0 + w, y0 + hgt));
+			float y = y0 + S(8);
+			Tracked(dl, ft, ImVec2(W * .5f - Measure(ft, t, .09f) * .5f, y), kInkC, t, .09f);
+			y += ft->FontSize * 1.05f + S(8);
+			if (h.meter) {
+				const float tx0 = x0 + S(26), tx1 = x0 + w - S(26);
+				y += S(6);
+				dl->AddRectFilled(ImVec2(tx0, y), ImVec2(tx1, y + th), IM_COL32(0, 0, 0, 140));
+				if (h.z1 > h.z0) dl->AddRectFilled(ImVec2(tx0 + (tx1 - tx0) * h.z0, y), ImVec2(tx0 + (tx1 - tx0) * h.z1, y + th), IM_COL32(216, 180, 106, 170));
+				else dl->AddRectFilled(ImVec2(tx0, y), ImVec2(tx0 + (tx1 - tx0) * std::clamp(h.n, 0.f, 1.f), y + th), IM_COL32(159, 211, 138, 140));
+				if (h.redEnd) dl->AddRectFilled(ImVec2(tx0 + (tx1 - tx0) * .95f, y), ImVec2(tx1, y + th), IM_COL32(160, 69, 58, 200));
+				dl->AddRect(ImVec2(tx0 - 1, y - 1), ImVec2(tx1 + 1, y + th + 1), IM_COL32(255, 255, 255, 51));
+				const float nx = tx0 + (tx1 - tx0) * std::clamp(h.n, 0.f, 1.f);
+				dl->AddRectFilled(ImVec2(nx - S(3), y - S(6) - 1), ImVec2(nx + S(3), y + th + S(6) + 1), IM_COL32(0, 0, 0, 102));
+				dl->AddRectFilled(ImVec2(nx - S(2), y - S(6)), ImVec2(nx + S(2), y + th + S(6)), IM_COL32(255, 255, 255, 255));
+				y += th + S(6) + S(2);
+			}
+			// the running word, and the four steps' marks after it
+			const float pipW = S(14) * 4 + S(12), sw = TW(fs, sub) + pipW, sx = W * .5f - sw * .5f;
+			dl->AddText(fs, fs->FontSize, ImVec2(sx, y), sc, sub.c_str());
+			float px = sx + TW(fs, sub) + S(12) + S(5);
+			const float py = y + fs->FontSize * .55f;
+			for (int i = 0; i < 4; ++i) {
+				if (i < h.done) {
+					const double v = h.scores[i];
+					const ImU32 c = v >= 80 ? kLegend : v >= 50 ? kOk : kBad;
+					Pip(dl, ImVec2(px, py), S(5), c, v >= 80, v < 80);
+				} else Pip(dl, ImVec2(px, py), S(5), i == h.step ? kInkC : kDimC, false);
+				px += S(14);
+			}
+		}
+
+		// ---- along the bottom: the hint and the four steps' scores
+		float PanelH() { return S(12) + F->g18->FontSize * 1.5f + S(8) + F->g15->FontSize * 1.45f + S(8) + S(16); }
+		void Panel(const Hud& h, float W, float H)
+		{
+			auto* dl = ImGui::GetBackgroundDrawList();
+			ImFont* fh = F->g18;
+			const float barW = std::min(S(190), W * .2f), gap = std::clamp(W * .03f, S(12), S(34));
+			const float y0 = H - PanelH();
+			Band(dl, ImVec2(0, y0), ImVec2(W, H));
+			RichC(dl, fh, W * .5f, y0 + S(12) + (fh->FontSize * 1.5f - fh->FontSize) * .5f, kInkC, kEmber, h.hint);
+			const float y = y0 + S(12) + fh->FontSize * 1.5f + S(8);
+			float x = W * .5f - (barW * 4 + gap * 3) * .5f;
+			const char* names[4] = { "INK", "PAPER", "PRESS", "BINDING" };
+			const ImU32 cols[4] = { kInkC, kLegend, kEmber, kOk };
+			for (int i = 0; i < 4; ++i) { Bar(dl, x, y, barW, names[i], h.scores[i] / 100, cols[i], i <= h.step || i < h.done ? 1.f : .55f, i < h.done); x += barW + gap; }
+		}
+
+		// ---- bottom right: what does what
+		void Keys(const Hud& h, float W, float H)
+		{
+			std::vector<std::pair<std::string, std::string>> k;
+			if (h.step == 0) { k.push_back({ "Roll the ink", "Hold + drag" }); if (h.showDone) k.push_back({ "Done", "Enter" }); }
+			else if (h.step == 1) k.push_back({ "Lay the sheet", "Drag" });
+			else if (h.step == 2) { k.push_back({ "Haul the bar", "Hold + drag right" }); k.push_back({ "Set the pull", "Let go" }); }
+			else {
+				const auto& p = h.bindPhase;
+				if (p == "punch") k.push_back({ "Punch a hole", "Hold + push down" });
+				else if (p == "sew") k.push_back({ "Sew a stitch", "Click the hole" });
+				else if (p == "cut") k.push_back({ "Cut", "Hold + drag" });
+				else if (p == "glue") k.push_back({ "Paste", "Hold + brush" });
+				else if (p == "place") k.push_back({ "Set the book", "Drag" });
+				else if (p == "fold") k.push_back({ "Fold the leather", "Drag left" });
+			}
+			k.push_back({ "Stop", "Esc" });
+			auto* dl = ImGui::GetForegroundDrawList();
+			ImFont* ft = F->g15; ImFont* fk = F->g13;
+			const float kh = fk->FontSize + S(4), lh = kh + S(6);
+			float y = H - PanelH() - S(18) - lh * k.size();
+			for (const auto& [what, key] : k) {
+				const float kw = std::max(S(26), TW(fk, key) + S(14)), x1 = W - S(18), kx = x1 - kw;
+				dl->AddRectFilled(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(0, 0, 0, 115), S(3));
+				dl->AddRect(ImVec2(kx, y), ImVec2(x1, y + kh), IM_COL32(235, 229, 214, 140), S(3));
+				dl->AddText(fk, fk->FontSize, ImVec2(kx + (kw - TW(fk, key)) * .5f, y + (kh - fk->FontSize) * .5f), IM_COL32(255, 255, 255, 255), key.c_str());
+				ShText(dl, ft, ImVec2(kx - S(8) - TW(ft, what), y + (kh - ft->FontSize) * .5f), kDimC, what);
+				y += lh;
+			}
+		}
+
+		void ConfirmBox(float W, float H)
+		{
+			ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 90));
+			const float h = S(170), y0 = H * .42f - h * .5f;
+			BeginArea("##hqconfirm", ImVec2(0, y0), ImVec2(W, h));
+			auto* dl = ImGui::GetWindowDrawList();
+			Band(dl, ImVec2(0, y0), ImVec2(W, y0 + h));
+			RichC(dl, F->g21, W * .5f, y0 + S(36), kInkC, kEmber, "Stop the print run? <b>Nothing is used up.</b>");
+			switch (Buttons("confirm", { { "Stop", false }, { "Keep going", true } }, W * .5f, y0 + S(92))) {
+			case 0: g_confirm = false; SKSE::GetTaskInterface()->AddTask([] { Abort(); }); break;
+			case 1: g_confirm = false; break;
+			default: break;
+			}
+			ImGui::End();
+		}
+
+		// ---- the result card
+		double g_cardAt = -1;
+		void ResultCard(const Hud& h, float W, float H)
+		{
+			const double now = ImGui::GetTime();
+			if (g_cardAt < 0) g_cardAt = now;
+			const float a = (float)std::clamp((now - g_cardAt) / .6, 0.0, 1.0), rise = S(18) * (1 - a);
+			const float rowH = F->g15->FontSize * 1.45f + S(8) + S(8);
+			const float hgt = S(28) + F->g18->FontSize * 1.45f + F->g46->FontSize * 1.05f + S(24) + F->g18->FontSize * 1.45f + S(6) + F->g15->FontSize + S(10) + S(12) +
+			                  F->g16->FontSize * 1.45f + S(14) + rowH * 2 + S(18) + S(46) + S(30);
+			const float y0 = H * .5f - hgt * .5f + rise;
+			BeginArea("##hqres", ImVec2(0, y0), ImVec2(W, hgt));
+			auto* dl = ImGui::GetWindowDrawList();
+			Band(dl, ImVec2(0, y0), ImVec2(W, y0 + hgt));
+			float y = y0 + S(28);
+			RichC(dl, F->g18, W * .5f, y, Alpha(kDimC, a), Alpha(kDimC, a), "Printed by hand", false);
+			y += F->g18->FontSize * 1.45f;
+			{
+				const std::string tt = Upper(h.resTitle), q = " (" + h.resGrade + ")";
+				const float w = Measure(F->g46, tt, .09f) + TW(F->g46, q), x = W * .5f - w * .5f;
+				Tracked(dl, F->g46, ImVec2(x, y), Alpha(kInkC, a), tt, .09f);
+				dl->AddText(F->g46, F->g46->FontSize, ImVec2(x + Measure(F->g46, tt, .09f), y), Alpha(IM_COL32(255, 255, 255, 255), a), q.c_str());
+			}
+			y += F->g46->FontSize * 1.05f + S(12);
+			Ornament(dl, W * .5f, y, std::min(S(520), W * .8f));
+			y += S(12);
+			RichC(dl, F->g18, W * .5f, y, Alpha(kDimC, a), Alpha(kInkC, a), h.resLine, false);
+			y += F->g18->FontSize * 1.45f + S(6);
+			{   // the ladder
+				const char* names[3] = { "Smudged \xE2\x88\x92" "15%", "Good", "Fine +10%" };
+				float tw = 0; for (auto* n : names) tw += TW(F->g15, n) + S(18) + S(4);
+				float x = W * .5f - (tw - S(4)) * .5f;
+				for (int i = 0; i < 3; ++i) {
+					const float bw = TW(F->g15, names[i]) + S(18), bh = F->g15->FontSize + S(4);
+					const bool hit = i == h.resGradeIdx;
+					if (hit) dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bw, y + bh), IM_COL32(255, 179, 90, (int)(36 * a)));
+					dl->AddRect(ImVec2(x, y), ImVec2(x + bw, y + bh), hit ? Alpha(kEmber, a) : IM_COL32(255, 255, 255, (int)(31 * a)));
+					dl->AddText(F->g15, F->g15->FontSize, ImVec2(x + S(9), y + S(2)), hit ? Alpha(IM_COL32(255, 255, 255, 255), a) : Alpha(kDimC, a), names[i]);
+					x += bw + S(4);
+				}
+			}
+			y += F->g15->FontSize + S(10) + S(12);
+			RichC(dl, F->g16, W * .5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
+				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 80 Fine \xC2\xB7 under 50 Smudged", false);
+			y += F->g16->FontSize * 1.45f + S(14);
+			{
+				const char* names[4] = { "Inked", "Paper laid", "Pressed", "Bound" };
+				const ImU32 cols[4] = { kInkC, kLegend, kEmber, kOk };
+				const float cw = std::min(S(240), (W * .9f - S(30)) * .5f), gx = W * .5f - (cw * 2 + S(30)) * .5f;
+				for (int i = 0; i < 4; ++i) Bar(dl, gx + (i % 2) * (cw + S(30)), y + (i / 2) * rowH, cw, names[i], h.scores[i] / 100 * a, cols[i], a);
+				y += rowH * 2 + S(18) - S(8);
+			}
+			if (Buttons("res", { { "Finished", true } }, W * .5f, y) >= 0) g_finishClicked = true;
+			ImGui::End();
+		}
+	}
+
 	void DrawHud()
 	{
 		Hud h; { std::lock_guard lk(g_hudMtx); h = g_hud; }
-		const auto& io = ImGui::GetIO();
-		ImGui::SetNextWindowPos({ 30, 30 });
-		ImGui::SetNextWindowSize({ 520, 0 });
-		ImGui::Begin("##run", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize);
-		ImGui::PushFont(hq::overlay::GetFonts().head); ImGui::TextColored({ .847f, .706f, .416f, 1 }, "%s", h.title.c_str()); ImGui::PopFont();
-		ImGui::TextWrapped("%s", h.hint.c_str());
-		if (h.showDone && ImGui::Button("DONE", { 120, 40 })) g_doneClicked = true;
-		ImGui::TextDisabled("Esc stops the run: nothing is used up.");
-		ImGui::End();
-		if (!h.label.empty()) {   // #p3label: the step's running word, low in the middle
-			const ImVec2 ts = ImGui::CalcTextSize(h.label.c_str());
-			const ImVec2 p{ io.DisplaySize.x / 2 - ts.x / 2, io.DisplaySize.y * .82f };
-			auto* dl = ImGui::GetForegroundDrawList();
-			dl->AddRectFilled(p - ImVec2(16, 8), p + ts + ImVec2(16, 8), IM_COL32(12, 9, 6, 200));
-			const ImU32 c = h.labelKind == 1 ? IM_COL32(0xe7, 0xc7, 0x7c, 255) : h.labelKind == 2 ? IM_COL32(0xc9, 0x90, 0x7a, 255) : IM_COL32(0xec, 0xe2, 0xce, 255);
-			dl->AddText(p, c, h.label.c_str());
+		F = &overlay::GetRunFonts();
+		auto& io = ImGui::GetIO();
+		io.MouseDrawCursor = false;
+		const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+		if (h.result) {
+			ResultCard(h, W, H);
+			if (ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsKeyPressed(ImGuiKey_Enter)) g_finishClicked = true;
+			Cursor();
+			return;
 		}
-		if (h.gauge) {   // the pull gauge: the arc, the gold band (.66-.80), the red end, the needle
-			auto* dl = ImGui::GetForegroundDrawList();
-			const ImVec2 c{ io.DisplaySize.x - 200, io.DisplaySize.y - 120 };
-			const float  r = 80;
-			auto arc = [&](float a, float b, ImU32 col) { dl->PathArcTo(c, r, (float)PI + a * (float)PI, (float)PI + b * (float)PI, 32); dl->PathStroke(col, 0, 14); };
-			arc(0, 1, IM_COL32(0, 0, 0, 140)); arc(.66f, .80f, IM_COL32(0xd8, 0xb4, 0x6a, 255)); arc(.95f, 1, IM_COL32(0xa0, 0x45, 0x3a, 255));
-			const float a = (float)PI + h.p * (float)PI;
-			dl->AddLine(c, c + ImVec2(std::cos(a) * 74, std::sin(a) * 74), IM_COL32(0xec, 0xe2, 0xce, 255), 4);
-			dl->AddCircleFilled(c, 7, IM_COL32(0x5a, 0x3d, 0x22, 255));
+		g_cardAt = -1;
+		auto* bg = ImGui::GetBackgroundDrawList();
+		if (h.mark) Mark(bg, h.markAt, ImGui::GetTime());
+		if (h.thread) Thread(bg, h.eye, h.anchor, h.tail);
+		Gauge(h, W);
+		Panel(h, W, H);
+		Keys(h, W, H);
+		bool overButton = false;
+		if (h.showDone && !g_confirm) {   // inking: Done, over the panel
+			const float bw = ButtonW("Done"), by = H - PanelH() - S(46) - S(18);
+			BeginArea("##hqdone", ImVec2(W * .5f - bw * .5f, by), ImVec2(bw, S(46)));
+			if (Button("done", "Done", W * .5f - bw * .5f, by, true)) g_doneClicked = true;
+			overButton = ImGui::IsWindowHovered();
+			ImGui::End();
+			if (ImGui::IsKeyPressed(ImGuiKey_Enter)) g_doneClicked = true;
 		}
-		if (ImGui::IsKeyPressed(ImGuiKey_Enter) && h.showDone) g_doneClicked = true;
-		if (ImGui::IsKeyPressed(ImGuiKey_Escape)) SKSE::GetTaskInterface()->AddTask([] { Abort(); });   // (main thread)
+		if (g_confirm) {
+			ConfirmBox(W, H);
+			if (ImGui::IsKeyPressed(ImGuiKey_Escape)) g_confirm = false;
+			Cursor();
+			return;
+		}
+		if (ImGui::IsKeyPressed(ImGuiKey_Escape)) g_confirm = true;
+		if (overButton) Cursor(); else Crosshair();
 	}
 }
 
@@ -680,6 +1253,12 @@ namespace Grind
 			if (u >= 1) { auto then = std::move(tw.then); g_tweens.erase(g_tweens.begin() + i); if (then) then(); }
 			else ++i;
 		}
+		if (g_resultUp) {   // the card is up: only its button
+			if (g_finishClicked.exchange(false)) { g_resultUp = false; PutAway(); return; }
+			PlacePress(dt);
+			return;
+		}
+		if (g_confirm) { PlacePress(dt); return; }   // Esc asked: everything waits
 		static bool s_was = false;
 		In in; { std::lock_guard lk(g_inMtx); in = g_in; }
 		const bool pressed = in.down && !s_was, released = !in.down && s_was;
@@ -687,7 +1266,34 @@ namespace Grind
 		if (g_step == 0) { if (g_doneClicked.exchange(false)) InkDone(); else if (!ink.done) InkFrame(in.down, pressed, released); }
 		else if (g_step == 1) PaperFrame(dt, in.down, pressed, released);
 		else if (g_step == 2) PullFrame(dt, in.x, in.down, pressed, released);
-		else BindFrame(dt, in.down, pressed, released);
+		else BindFrame(dt, in.y, in.down, pressed, released);
+		// what the HUD draws over the scene: the next hole's glowing ring, the needle's string, the paste
+		{
+			std::lock_guard lk(g_hudMtx);
+			auto& h = g_hud;
+			h.mark = h.thread = h.tail = h.glue = false;
+			h.bindPhase = g_step == 3 ? bd.phase : "";
+			if (g_step == 3 && (bd.phase == "punch" || (bd.phase == "sew" && !bd.sewing)) ) {
+				const int k = bd.phase == "punch" ? bd.next : bd.si;
+				if (k < 5) { h.mark = true; h.markAt = L(bd.holes[k][0], TOP(), bd.holes[k][1]); }
+			}
+			if (g_step == 3 && bd.phase == "sew") {
+				h.thread = true;
+				h.eye = L(bd.ndX, bd.ndY + 5.4, bd.ndZ);   // the eye, near the needle's top
+				const int a = bd.sewing ? bd.sewHole : bd.si - 1;
+				if (a >= 0) h.anchor = L(bd.holes[a][0], TOP(), bd.holes[a][1]);
+				else { h.tail = true; h.anchor = L(bd.ndX + 1.5, bd.ndY - 2, bd.ndZ + 1); }
+			}
+			if (g_step == 3 && bd.phase == "punch" && !bd.pushing) h.meter = false;
+			if (g_step == 3 && bd.phase == "sew") { h.meter = true; h.n = (float)bd.si / 5; h.z0 = h.z1 = 1; h.redEnd = false; }
+			if (g_step == 3 && bd.phase == "cut") { h.meter = true; h.n = (float)std::min(1.0, CutCoverage() / .97); h.z0 = h.z1 = 1; h.redEnd = false; }
+			if (g_step == 3 && bd.phase == "glue") {
+				int n = 0; for (char c : bd.glue) n += c;
+				h.meter = true; h.n = (float)std::min(1.0, n / (24.0 * 12) / .92); h.z0 = h.z1 = 1; h.redEnd = false;
+			}
+			if (g_step == 3 && bd.phase == "fold") { h.meter = true; h.n = (float)bd.fold; h.z0 = h.z1 = 1; h.redEnd = false; }
+			if (g_step == 3 && (bd.phase == "tied" || bd.phase == "place" || bd.phase == "pasted" || bd.phase == "cutdone" || bd.phase == "done")) h.meter = false;
+		}
 		for (auto it = g_oldTex.begin(); it != g_oldTex.end();) { if (--it->first <= 0) { it->second->Release(); it = g_oldTex.erase(it); } else ++it; }
 		PlacePress(dt);
 	}

@@ -47,6 +47,8 @@ namespace hq::overlay
 		std::atomic<float>   g_backW{ 1920 }, g_backH{ 1080 };
 		std::chrono::steady_clock::time_point g_lastFrame{};
 		Fonts g_fonts;
+		RunFonts g_run;
+		float g_ui = 1.f;
 
 		using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
 		PresentFn g_present = nullptr;
@@ -308,6 +310,15 @@ namespace hq::overlay
 			book::SetEm(book::EmFactorOf((dir / L"IMFellEnglish-Regular.ttf").string().c_str()));   // CSS em -> ImGui size
 			g_fonts.bookItalic = load(L"IMFellEnglish-Italic.ttf", 30);
 			io.FontDefault = g_fonts.ui;
+			// the run's, at the screen's size
+			DXGI_SWAP_CHAIN_DESC d{};
+			if (g_sc && SUCCEEDED(g_sc->GetDesc(&d)) && d.BufferDesc.Height) g_ui = (std::max)(.6f, d.BufferDesc.Height / 1080.f);
+			auto run = [&](const wchar_t* f, float px) { ImFont* r = load(f, px * g_ui); return r ? r : g_fonts.ui; };
+			g_run.g13 = run(L"BarlowCondensed-Medium.ttf", 13); g_run.g15 = run(L"BarlowCondensed-Medium.ttf", 15);
+			g_run.g16 = run(L"BarlowCondensed-Medium.ttf", 16); g_run.g17 = run(L"BarlowCondensed-Medium.ttf", 17);
+			g_run.g18 = run(L"BarlowCondensed-Medium.ttf", 18); g_run.g19 = run(L"BarlowCondensed-Medium.ttf", 19);
+			g_run.g21 = run(L"BarlowCondensed-Medium.ttf", 21); g_run.g30 = run(L"BarlowCondensed-SemiBold.ttf", 30);
+			g_run.g46 = run(L"BarlowCondensed-Medium.ttf", 46);
 		}
 
 		bool InitImGui()
@@ -404,7 +415,7 @@ namespace hq::overlay
 				io.AddMousePosEvent(g_mouseX, g_mouseY);
 			}
 			DrainInput();
-			io.MouseDrawCursor = true;
+			io.MouseDrawCursor = !g_lab;   // the run draws its own pointer and crosshair
 			if (g_lab) Render3D::Draw(sc, g_dev, g_ctx);   // the print run's scene, under the interface
 			ImGui_ImplDX11_NewFrame();
 			ImGui::NewFrame();
@@ -474,6 +485,8 @@ namespace hq::overlay
 	bool IsOpen() { return g_open || g_wantOpen; }
 	void SetMenuKey(std::uint32_t dik) { g_menuKey = dik; }
 	const Fonts& GetFonts() { return g_fonts; }
+	const RunFonts& GetRunFonts() { return g_run; }
+	float UiScale() { return g_ui; }
 
 	ID3D11ShaderResourceView* Texture(const std::string& rel, int* w, int* h)
 	{
