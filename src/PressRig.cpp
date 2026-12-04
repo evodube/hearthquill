@@ -20,17 +20,19 @@ namespace hq::press
 	{
 		auto* base = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESObjectACTI>(pool::kPress, pool::kPlugin);
 		auto* pc = RE::PlayerCharacter::GetSingleton();
-		if (!base || !pc) return 0;
-		auto ref = pc->PlaceObjectAtMe(base, false);
-		if (!ref) return 0;
-		// 200 units ahead, facing the player, on the player's floor height
+		if (!base || !pc) { logger::error("press: {} missing", base ? "player" : "the press form"); return 0; }
+		// 200 units ahead, facing the player, on the player's floor height: made there in one go (it was placed on the
+		// player and then moved and turned, while its 3D was still loading)
 		const float yaw = pc->GetAngleZ();
 		RE::NiPoint3 pos = pc->GetPosition();
 		pos.x += std::sin(yaw) * 200.f;
 		pos.y += std::cos(yaw) * 200.f;
-		ref->data.angle = { 0.f, 0.f, yaw + 3.14159265f };
-		ref->SetPosition(pos);
-		ref->Update3DPosition(true);
+		const RE::NiPoint3 rot{ 0.f, 0.f, yaw + 3.14159265f };
+		logger::info("press: placing at ({:.0f}, {:.0f}, {:.0f}) in {:08X}", pos.x, pos.y, pos.z, pc->GetParentCell() ? pc->GetParentCell()->GetFormID() : 0);
+		auto h = RE::TESDataHandler::GetSingleton()->CreateReferenceAtLocation(base, pos, rot, pc->GetParentCell(), pc->GetWorldspace(), nullptr, nullptr, RE::ObjectRefHandle(), true, true);   // persistent: it stays where it was set down
+		auto ref = h.get();
+		if (!ref) { logger::error("press: the game didn't make the reference"); return 0; }
+		logger::info("press: placed {:08X}", ref->GetFormID());
 		return ref->GetFormID();
 	}
 
