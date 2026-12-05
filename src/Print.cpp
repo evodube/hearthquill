@@ -1017,6 +1017,10 @@ namespace hq::print
 		idFloor = -1; idFrame = add("PressFrame"); idScrew = add("PressScrew"); idLever = add("PressLever"); idPlaten = add("PressPlaten");
 		idCarriage = add("PressCarriage"); idTympan = add("PressTympan"); idFrisket = add("PressFrisket"); idForme = add("Forme");
 		idSheet = add("Sheet"); idSheetP = add("SheetPrinted"); idRoller = add("Roller"); idDrum = add("RollerDrum");
+		for (Scene::Id id : { idSheet, idSheetP }) {   // pale paper under the key light burnt out to white and the ink to grey:
+			auto& lk = Scene::LookOf(id);              // toned down to parchment, so the ink reads black on it
+			lk.tint[0] = .42f; lk.tint[1] = .40f; lk.tint[2] = .37f;
+		}
 		idAwl = add("Awl"); idNeedle = add("Needle"); idBrush = add("Brush"); idBlock = add("Block"); idHide = add("Hide");
 		idBack = add("CoverBack"); idSpine = add("CoverSpine"); idFront = add("CoverFront");
 		idBackP = add("CoverBackPasted"); idSpineP = add("CoverSpinePasted"); idFrontP = add("CoverFrontPasted");

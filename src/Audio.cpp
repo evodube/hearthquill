@@ -191,7 +191,7 @@ namespace Audio
 
 		// the Sound tab's sliders (0..1, 80% to start), kept in Hearthquill.ini [Sound]; at 80% a sound plays as loud as
 		// it was made to (.6 of the bank's level), and turned up to 100% about half again as loud
-		constexpr const char* kIni = "Data\\SKSE\\Plugins\\Hearthquill.ini";
+		const std::string kIni = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();   // (a bare relative path means C:\\Windows to the profile API)
 		const char*           kGroups[] = { "Master", "Press", "Binding", "Menu" };
 		std::atomic<float>    g_vol[4] = { .8f, .8f, .8f, .8f };
 		bool                  g_volRead = false;
@@ -201,7 +201,7 @@ namespace Audio
 			g_volRead = true;
 			for (int i = 0; i < 4; ++i) {
 				char buf[32]{};
-				GetPrivateProfileStringA("Sound", (std::string("f") + kGroups[i]).c_str(), "0.8", buf, sizeof buf, kIni);
+				GetPrivateProfileStringA("Sound", (std::string("f") + kGroups[i]).c_str(), "0.8", buf, sizeof buf, kIni.c_str());
 				g_vol[i] = std::clamp(static_cast<float>(std::atof(buf)), 0.f, 1.f);
 			}
 		}
@@ -269,6 +269,8 @@ namespace Audio
 			}
 		}
 		if (!voice) {
+			static double s_warned = -10;
+			if (Now() - s_warned > 5) { s_warned = Now(); spdlog::warn("Sounds: every voice busy, {} not played", a_voice.name); }
 			return;  // all busy: one sound fewer is never heard
 		}
 		voice->Stop();
@@ -412,7 +414,7 @@ namespace Audio
 		if (a_save) {
 			char buf[32];
 			std::snprintf(buf, sizeof buf, "%.2f", g_vol[g].load());
-			WritePrivateProfileStringA("Sound", (std::string("f") + kGroups[g]).c_str(), buf, kIni);
+			WritePrivateProfileStringA("Sound", (std::string("f") + kGroups[g]).c_str(), buf, kIni.c_str());
 		}
 	}
 
@@ -428,7 +430,9 @@ namespace Audio
 	void Gold(bool a_up, float a_volume)
 	{
 		const char* name = a_up ? "gold_up_" : "gold_down_";
-		if (Count(name) > 0) Take(name, .65f * a_volume, .04f);
+		const int   n = Count(name);
+		spdlog::info("Sounds: coins {} ({} takes, master {:.2f}, shop {:.2f})", name, n, g_vol[0].load(), g_vol[3].load());
+		if (n > 0) Take(name, .65f * a_volume, .04f);
 		else Take("coins_", .6f * a_volume, .05f);   // (the game's files not there)
 	}
 

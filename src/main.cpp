@@ -26,7 +26,7 @@ namespace
 
 	void LoadIni()
 	{
-		g_menuKey = GetPrivateProfileIntA("General", "iMenuKey", 0x40, "Data\\SKSE\\Plugins\\Hearthquill.ini");
+		g_menuKey = GetPrivateProfileIntA("General", "iMenuKey", 0x40, (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string().c_str());
 		logger::info("menu key: scan code {:#x}", g_menuKey);
 	}
 
