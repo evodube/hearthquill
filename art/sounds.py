@@ -3,7 +3,8 @@
 
   creak_0..4   the press: dheming, "Wood_Creak_03.wav", freesound.org/s/177778 (CC BY 4.0; credited in CREDITS.md)
   paper_0..3   the sheet: keweldog, "rustling paper", freesound.org/s/181774 (CC0)
-  loop_glue    the brush spreading paste, made to loop: generated with ElevenLabs (Dan's account)
+  loop_glue    the brush spreading paste, made to loop: Sheyvan, "Handling Mud", freesound.org/s/524949 (CC0)
+  snip_0..5, snip_end  the shears: InspectorJ, "Scissors, A", freesound.org/s/347245 (CC BY 4.0; credited in CREDITS.md)
   loop_roller  the ink roller rolled over the type, made to loop; needle_0..1 each stitch pulled through;
   carriage_0..1 the bed run in and out under the platen: generated with ElevenLabs (Dan's account)
   from Kenney's RPG Audio (kenney.nl, CC0), in sound_src/kenney:
@@ -11,7 +12,7 @@
     hide_0       the hide laid out to cut (dropLeather)           bookclose_0   the bound book done (bookClose)
     coins_0..1   selling, buying (handleCoins)                    flip_0..2     turning pages in the reader (bookFlip)
     bookopen_0   opening a book to read (bookOpen)                click_0       the awl through the last sheet (metalClick)
-    latch_0      the frisket and tympan coming down (metalLatch)   snip_0..2, snip_end  the shears through the leather (drawKnife)
+    latch_0      the frisket and tympan coming down (metalLatch)
     press_0..1   the platen coming down on the sheet (doorClose_3 layered with itself slowed to .7; doorClose_4 slowed to .8)
 """
 import os, subprocess, wave
@@ -63,16 +64,15 @@ if __name__ == '__main__':
     x, r = read(os.path.join(HERE, 'sound_src', 'rustling-paper_keweldog.wav'))
     for i, (a, b) in enumerate(((.3, 1.6), (1.7, 2.6), (2.6, 3.4), (3.4, 4.3))):
         write(f'paper_{i}', take(x, r, a, b, .6, hit=.06))
-    for f in os.listdir(OUT):                                   # (the old ElevenLabs snips were five)
+    for f in os.listdir(OUT):                                   # (earlier snip sets had more takes)
         if f.startswith('snip_'): os.remove(os.path.join(OUT, f))
-    for i in range(3):
-        x, r = read_ogg(os.path.join(HERE, 'sound_src', 'kenney', f'drawKnife{i + 1}.ogg'))
-        write(f'snip_{i}', take(x, r, 0, len(x) / r, .65, hit=.03))
-    x, r = read_ogg(os.path.join(HERE, 'sound_src', 'kenney', 'drawKnife2.ogg'))
-    write('snip_end', take(np.interp(np.arange(0, len(x) - 1, .85), np.arange(len(x)), x), r, 0, len(x) / r / .85, .75, hit=.03))   # the last cut, a little lower
-    x, r = read(os.path.join(HERE, 'sound_src', 'glue_brush_elevenlabs.wav'))
-    y = take(x, r, .5, 9.6, .6, trim=False)
-    xf = int(.25 * 48000)                       # seamless: the tail crossfaded into the head
+    x, r = read(os.path.join(HERE, 'sound_src', 'scissors_inspectorj.wav'))   # its first half: single, separate snips
+    for i, a in enumerate((.247, 1.093, 2.057, 3.015, 3.853, 4.781)):
+        write(f'snip_{i}', take(x, r, a - .05, a + .6, .7, hit=.02))
+    write('snip_end', take(x, r, 5.726 - .05, 5.726 + .7, .8, hit=.02))
+    x, r = read(os.path.join(HERE, 'sound_src', 'mud_sheyvan.wav'))           # the paste worked about: the busiest stretch, looped
+    y = take(x, r, 20.0, 34.5, .6, trim=False)
+    xf = int(.5 * 48000)                       # seamless: the tail crossfaded into the head
     y[:xf] = y[:xf] * np.linspace(0, 1, xf) + y[-xf:] * np.linspace(1, 0, xf); y = y[:-xf]
     write('loop_glue', y)
     x, r = read(os.path.join(HERE, 'sound_src', 'roller_elevenlabs.wav'))

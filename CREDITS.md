@@ -15,7 +15,10 @@
 
 - **Wood_Creak_03.wav** by dheming (https://freesound.org/s/177778/), licensed under CC BY 4.0
   (https://creativecommons.org/licenses/by/4.0/). Cut into takes and resampled for the press's creaks.
+- **"Scissors, A.wav"** by InspectorJ (www.jshaw.co.uk) of Freesound.org (https://freesound.org/s/347245/), licensed under
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Cut into takes for the shears through the leather.
+- **Handling Mud** by Sheyvan (https://freesound.org/s/524949/), CC0. Looped for the paste brush.
+- The ink roller, needle, awl and carriage sounds were generated with ElevenLabs (elevenlabs.io).
 - **rustling paper** by keweldog (https://freesound.org/s/181774/), CC0. Cut into takes for the sheets.
 - Book, leather, coin, page and latch sounds from **RPG Audio** by Kenney (https://kenney.nl/assets/rpg-audio), CC0.
-- The paste brush was generated with ElevenLabs (elevenlabs.io).
 - The sound player (src/Audio.cpp) is adapted from Hearthenchant by the same author.
