@@ -117,6 +117,32 @@ def plane(w, h, z):
     uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float)
     return pos, uv, np.tile([0, 0, 1.], (4, 1)), np.ones((4, 4)), [0, 2, 1, 0, 3, 2]
 
+def forme_type(w=44, h=30, height=.5):
+    """The forme: its chase (a plane) and a raised block of type for each cell the lines fill (Print.cpp's COLS x ROWS,
+    lens and canvas: cell c, r at u = c, v = r; its face inset 3 x 7 px of the 512 x 352 canvas), each face UV'd onto its
+    cell, where Print.cpp draws the letter and its ink; the block's sides take the face's edge."""
+    COLS, ROWS, CW, CH = 22, 11, 512 / 22, 352 / 11
+    lens = [12 if r == 0 else 13 + (r * 7) % 6 if r % 4 == 3 else COLS for r in range(ROWS)]
+    P, U, N, I = [], [], [], []
+    def quad(ps, uvs, n):
+        b = len(P); P.extend(ps); U.extend(uvs); N.extend([n] * 4); I.extend([b, b + 2, b + 1, b, b + 3, b + 2])
+    X = lambda u: -w / 2 + u * w
+    Y = lambda v: h / 2 - v * h
+    quad([[X(0), Y(0), 0], [X(1), Y(0), 0], [X(1), Y(1), 0], [X(0), Y(1), 0]], [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 0, 1])
+    for r in range(ROWS):
+        for c in range(lens[r]):
+            u0, u1 = (c * CW + 3) / 512, ((c + 1) * CW - 3) / 512
+            v0, v1 = (r * CH + 7) / 352, ((r + 1) * CH - 7) / 352
+            x0, x1, y0, y1, z = X(u0), X(u1), Y(v0), Y(v1), height
+            e = .5 / 512   # the sides: the face's edge, a hair in
+            quad([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0, 0, 1])
+            quad([[x0, y0, 0], [x1, y0, 0], [x1, y0, z], [x0, y0, z]], [[u0, v0 + e]] * 2 + [[u1, v0 + e], [u0, v0 + e]], [0, 1, 0])
+            quad([[x1, y1, 0], [x0, y1, 0], [x0, y1, z], [x1, y1, z]], [[u1, v1 - e]] * 4, [0, -1, 0])
+            quad([[x1, y0, 0], [x1, y1, 0], [x1, y1, z], [x1, y0, z]], [[u1 - e, v0], [u1 - e, v1], [u1 - e, v1], [u1 - e, v0]], [1, 0, 0])
+            quad([[x0, y1, 0], [x0, y0, 0], [x0, y0, z], [x0, y1, z]], [[u0 + e, v1], [u0 + e, v0], [u0 + e, v0], [u0 + e, v1]], [-1, 0, 0])
+    P = np.array(P, float); U = np.array(U, float); N = np.array(N, float)
+    return P, U, N, np.ones((len(P), 4)), I
+
 # ---------------------------------------------------------------- press
 def build_press():
     pj = json.load(open(os.path.join(ASSETS, 'press.json'))); PV = pj['pivots']
@@ -347,7 +373,7 @@ def build_lab():
             sh.append((f'{part}:{mat}', P, np.array(p['uv']).reshape(-1, 2), np.array(p['n']).reshape(-1, 3), bake_colour(p, mat), p['i'], mat, False))
         lab_nif('Press' + part, sh)
     pl = plane(44, 30, 0)
-    lab_nif('Forme', [('forme', *pl[:5], 'forme', False)])
+    lab_nif('Forme', [('forme', *forme_type(), 'forme', False)])
     lab_nif('Sheet', [('sheet', *pl[:5], 'sheet', False)])
     lab_nif('SheetPrinted', [('sheet', *pl[:5], 'printed', False)])
 

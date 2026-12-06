@@ -105,38 +105,120 @@ namespace hq::print
 		}
 
 		// ---------------------------------------------------------------- the forme's ink (the preview's canvas, 512 x 352)
-		constexpr int COLS = 22, ROWS = 11;
+		// The forme is raised type (art/build.py's Forme: a block per cell, TYPEH high), each with a letter on its face;
+		// the roller inks the letters, and a pull prints them, the right way round, on the sheet's underside.
+		constexpr int    COLS = 22, ROWS = 11;
+		constexpr double TYPEH = .5;   // (the blocks' height in art/build.py)
 		float cov[COLS * ROWS]{};
 		int   lens[ROWS];
+		char  glyph[COLS * ROWS]{};
 		bool  InCell(int c, int r) { return c < lens[r]; }
 		ID3D11ShaderResourceView* g_formeTex = nullptr;
+		ID3D11ShaderResourceView* g_printTex = nullptr;
 		std::deque<std::pair<int, ID3D11ShaderResourceView*>> g_oldTex;   // let go a few frames later (frames in flight)
 		double g_formeDrawn = -1;
-		void DrawForme(bool clean)
+
+		// 5 x 7 capitals, a row a byte, bit 4 the left column
+		constexpr std::uint8_t kFont[26][7] = {
+			{ 14, 17, 17, 31, 17, 17, 17 }, { 30, 17, 17, 30, 17, 17, 30 }, { 14, 17, 16, 16, 16, 17, 14 }, { 30, 17, 17, 17, 17, 17, 30 },
+			{ 31, 16, 16, 30, 16, 16, 31 }, { 31, 16, 16, 30, 16, 16, 16 }, { 14, 17, 16, 23, 17, 17, 15 }, { 17, 17, 17, 31, 17, 17, 17 },
+			{ 14, 4, 4, 4, 4, 4, 14 }, { 7, 2, 2, 2, 2, 18, 12 }, { 17, 18, 20, 24, 20, 18, 17 }, { 16, 16, 16, 16, 16, 16, 31 },
+			{ 17, 27, 21, 21, 17, 17, 17 }, { 17, 17, 25, 21, 19, 17, 17 }, { 14, 17, 17, 17, 17, 17, 14 }, { 30, 17, 17, 30, 16, 16, 16 },
+			{ 14, 17, 17, 17, 21, 18, 13 }, { 30, 17, 17, 30, 20, 18, 17 }, { 15, 16, 16, 14, 1, 1, 30 }, { 31, 4, 4, 4, 4, 4, 4 },
+			{ 17, 17, 17, 17, 17, 17, 14 }, { 17, 17, 17, 17, 17, 10, 4 }, { 17, 17, 17, 21, 21, 21, 10 }, { 17, 17, 10, 4, 10, 17, 17 },
+			{ 17, 17, 10, 4, 4, 4, 4 }, { 31, 1, 2, 4, 8, 16, 31 } };
+		void PickGlyphs()
 		{
-			constexpr int W = 512, H = 352;
-			std::vector<std::uint8_t> px(W * H * 4);
-			auto rect = [&](float x0, float y0, float w, float h, int r, int g, int b, float a) {
+			// random letters, weighted toward the common ones so a line looks like words
+			static const char* kLetters = "EEEEEEETTTTTAAAAOOOOIIIINNNNSSSHHHRRRDDLLCCUMMWFGYPBVK";
+			std::mt19937 rng{ std::random_device{}() };
+			for (char& g : glyph) g = kLetters[rng() % std::strlen(kLetters)];
+		}
+
+		// a pixel canvas, laid out as the camera sees the bed: u left to right, v from the near edge (the bottom of the view)
+		// up. Cell c, r of the forme is at u = c, v = r: the lines start at the left; the sheet, turned over about its long
+		// edge to be read, has them at v = ROWS - 1 - r
+		struct Canvas
+		{
+			int W, H; std::vector<std::uint8_t> px;
+			Canvas(int w, int h) : W(w), H(h), px(w * h * 4) {}
+			void Rect(float x0, float y0, float w, float h, int r, int g, int b, float a)
+			{
 				for (int y = std::max(0, (int)y0); y < std::min(H, (int)(y0 + h)); ++y)
 					for (int x = std::max(0, (int)x0); x < std::min(W, (int)(x0 + w)); ++x) {
 						auto* p = &px[(y * W + x) * 4];
 						p[0] = (std::uint8_t)(p[0] * (1 - a) + r * a); p[1] = (std::uint8_t)(p[1] * (1 - a) + g * a); p[2] = (std::uint8_t)(p[2] * (1 - a) + b * a); p[3] = 255;
 					}
-			};
-			rect(0, 0, W, H, 0x57, 0x52, 0x4b, 1);
+			}
+			// a letter in the box x0,y0 w,h; flipU / flipV mirror it in the texture
+			void Glyph(char ch, float x0, float y0, float w, float h, bool flipU, bool flipV, int r, int g, int b, float a)
+			{
+				if (ch < 'A' || ch > 'Z') return;
+				const float dw = w / 5, dh = h / 7;
+				for (int j = 0; j < 7; ++j)
+					for (int i = 0; i < 5; ++i)
+						if (kFont[ch - 'A'][j] & (16 >> i)) {
+							const int ii = flipU ? 4 - i : i, jj = flipV ? 6 - j : j;
+							Rect(x0 + ii * dw, y0 + jj * dh, std::ceil(dw), std::ceil(dh), r, g, b, a);
+						}
+			}
+		};
+
+		void DrawForme(bool clean)
+		{
+			constexpr int S = 2, W = 512 * S, H = 352 * S;   // (twice the preview's canvas: the letters crisp)
+			Canvas cv(W, H);
+			cv.Rect(0, 0, W, H, 0x57, 0x52, 0x4b, 1);   // the chase and furniture, below type height
 			const float cw = (float)W / COLS, rh = (float)H / ROWS;
 			for (int r = 0; r < ROWS; ++r)
 				for (int c = 0; c < COLS; ++c) {
 					if (!InCell(c, r)) continue;
 					const float v = clean ? 0 : std::min(1.f, cov[r * COLS + c]);
-					const float px0 = (COLS - 1 - c) * cw, py0 = r * rh;   // mirrored like real type
-					rect(px0 + 3, py0 + 7, cw - 6, rh - 14, (int)std::round(176 - 150 * v), (int)std::round(168 - 146 * v), (int)std::round(156 - 136 * v), 1);
-					if (!clean && cov[r * COLS + c] > 2.6f) rect(px0 + 1, py0 + 4, cw - 2, rh - 8, 6, 3, 2, .85f);
+					const float x0 = c * cw + 3 * S, y0 = r * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
+					// the sort's face: its shoulder a duller lead, the letter standing up from it bright, the ink on the letter
+					// (and a little on the shoulder as it's laid on thick)
+					const float sh = 1 - .35f * v;
+					cv.Rect(x0, y0, w, h, (int)(118 * sh), (int)(112 * sh), (int)(104 * sh), 1);
+					// type reads mirrored: upright in the texture, which the camera sees upside down, so the print taken off
+					// it, turned over about its long edge, reads true
+					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, false, false,
+						(int)std::round(196 - 176 * v), (int)std::round(188 - 170 * v), (int)std::round(174 - 158 * v), 1);
+					if (!clean && cov[r * COLS + c] > 2.6f) cv.Rect(x0 - 2 * S, y0 - 3 * S, w + 4 * S, h + 6 * S, 6, 3, 2, .85f);
 				}
-			if (auto* srv = Render3D::MakeTexture(W, H, px)) {
+			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
 				if (g_formeTex) g_oldTex.push_back({ 4, g_formeTex });
 				g_formeTex = srv;
 				Scene::LookOf(idForme).skin = srv;
+			}
+		}
+
+		// the pulled sheet: the letters the ink was on, printed as dark as they were inked (blotted where over-inked).
+		// The sheet is turned over about its long edge to show it, so the print is the forme flipped across v; drawn here
+		// as the camera sees it, the text reads the right way
+		void DrawPrinted()
+		{
+			constexpr int S = 2, W = 512 * S, H = 352 * S;
+			Canvas cv(W, H);
+			std::mt19937 rng{ 7 };
+			for (int y = 0; y < H; y += 2)
+				for (int x = 0; x < W; x += 2) {   // parchment, a little mottled
+					const int n = (int)(rng() % 9) - 4;
+					cv.Rect((float)x, (float)y, 2, 2, 150 + n, 144 + n, 133 + n, 1);
+				}
+			const float cw = (float)W / COLS, rh = (float)H / ROWS;
+			for (int r = 0; r < ROWS; ++r)
+				for (int c = 0; c < COLS; ++c) {
+					if (!InCell(c, r)) continue;
+					const float k = cov[r * COLS + c], v = std::min(1.f, k);
+					if (v < .03f) continue;
+					const float x0 = c * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
+					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, false, true, 22, 18, 16, .25f + .7f * v);
+					if (k > 2.6f) cv.Rect(x0 + w * .05f, y0 + h * .05f, w * .9f, h * .9f, 16, 12, 10, .55f);   // a blot
+				}
+			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
+				if (g_printTex) g_oldTex.push_back({ 4, g_printTex });
+				g_printTex = srv;
+				Scene::LookOf(idSheetP).skin = srv;
 			}
 		}
 
@@ -162,7 +244,7 @@ namespace hq::print
 			Scene::Place(idForme, car + V{ 0, 0, BEDTOP + .15 - 55.7 }, {});
 			// printed, the ink is on the underside (it lay on the type): the sheet is turned over to show it, about its
 			// long edge, the blank back going over until it stands on edge, then the printed face coming down
-			const V sp = car + V{ sheetX, sheetY, BEDTOP + .15 - 55.7 + .12 + sheetLift + std::sin(flipA) * 15 };
+			const V sp = car + V{ sheetX, sheetY, BEDTOP + .15 - 55.7 + TYPEH + .12 + sheetLift + std::sin(flipA) * 15 };
 			const bool face = sheetPrinted && flipA >= PI / 2;
 			Scene::Place(face ? idSheetP : idSheet, sp, RotX(face ? flipA - PI : flipA));
 			Scene::Hide(idSheet, !sheetShown || face);
@@ -175,7 +257,7 @@ namespace hq::print
 		void StartStep(int i);
 
 		// ================================================================ 1. ink the type (P3.ink)
-		struct Ink { bool drag = false; double dx = 0, dz = 0, moved = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + RR + 5; } ink;
+		struct Ink { bool drag = false; double dx = 0, dz = 0, moved = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + .5 + RR + 5; } ink;
 		double FormeX() { return BEDX + carX; }
 		// the roller turns to the way it's pushed (its axle across the stroke, either way round), rolls as far as it goes
 		// and inks the band under its length
@@ -200,7 +282,7 @@ namespace hq::print
 					const double czp = -15 + (r + .5) * 30 / ROWS;
 					for (int c = 0; c < COLS; ++c) {
 						if (!InCell(c, r)) continue;
-						const double cxp = fx0 + 22 - (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;
+						const double cxp = fx0 - 22 + (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;   // (cell c at u = c: art/build.py's Forme)
 						if (std::abs(rx * dvX + rz * dvZ) <= .6 && std::abs(rx * axX + rz * axZ) < HL) cov[r * COLS + c] += (float)(d * .283);
 					}
 				}
@@ -223,6 +305,7 @@ namespace hq::print
 			View("ink"); bedTarget = 0; sheetShown = false;
 			for (int r = 0; r < ROWS; ++r) lens[r] = r == 0 ? 12 : r % 4 == 3 ? 13 + ((r * 7) % 6) : COLS;
 			std::fill(std::begin(cov), std::end(cov), 0.f);
+			PickGlyphs();
 			ink = {}; rollA = 0;
 			Scene::Hide(idRoller, false); Scene::Hide(idDrum, false);
 			DrawForme(false);
@@ -247,8 +330,8 @@ namespace hq::print
 			Label(b, s.heavy ? 2 : 0);
 			Meter((float)s.even, .85f, 1.f);
 			double hx, hz;
-			const bool hit = HitY(BEDTOP + .15, hx, hz);
-			const double YR = BEDTOP + .15 + RR;
+			const bool hit = HitY(BEDTOP + .15 + TYPEH, hx, hz);
+			const double YR = BEDTOP + .15 + TYPEH + RR;
 			if (hit) {
 				hz = std::clamp(hz, -19.0, 19.0);
 				if (pressed) { ink.drag = true; ink.dx = hx; ink.dz = hz; }
@@ -319,7 +402,7 @@ namespace hq::print
 				Label(""); bedTarget = 0; View("ink"); Audio::Play({ "carriage_1", .55f, 1.f });
 				// the tympan and frisket come up, the sheet is lifted off the type and turned over to show the print
 				After(1.1, [avg] { TweenTo(tympanA, 0, .9, [avg] { TweenTo(frisketA, 0, .7, [avg] {
-					sheetPrinted = true; Label("Turned over: the printed page");
+					sheetPrinted = true; DrawPrinted(); Label("Turned over: the printed page");
 				Audio::Take("paper_", .7f, .08f);
 					TweenTo(flipA, PI, 1.1, [avg] { After(1.2, [avg] {
 						Label(""); g_pullSum += avg;
@@ -855,6 +938,7 @@ namespace hq::print
 			for (auto& [n, t] : g_oldTex) if (t) t->Release();
 			g_oldTex.clear();
 			if (g_formeTex) { g_formeTex->Release(); g_formeTex = nullptr; }
+			if (g_printTex) { g_printTex->Release(); g_printTex = nullptr; }
 			for (auto* t : { &g_hideTex, &g_coverTex, &g_cleanTex }) if (*t) { (*t)->Release(); *t = nullptr; }
 		}
 
