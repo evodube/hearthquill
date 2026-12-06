@@ -217,20 +217,25 @@ namespace hq::print
 			constexpr int S = 2, W = 512 * S, H = 352 * S;   // (twice the preview's canvas: the letters crisp)
 			Canvas cv(W, H);
 			cv.Rect(0, 0, W, H, 0x57, 0x52, 0x4b, 1);   // the chase and furniture, below type height
+			cv.Rect(0, 0, 6 * S, 6 * S, 92, 88, 82, 1);   // the sorts' sides (art/build.py's Forme maps them here)
 			const float cw = (float)W / COLS, rh = (float)H / ROWS;
 			for (int r = 0; r < ROWS; ++r)
 				for (int c = 0; c < COLS; ++c) {
 					if (!InCell(c, r)) continue;
-					const float v = clean ? 0 : std::min(1.f, cov[r * COLS + c]);
+					const float k = clean ? 0 : cov[r * COLS + c], v = std::min(1.f, k);
 					const float x0 = (COLS - 1 - c) * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
-					// the sort's face: its shoulder a duller lead, the letter standing up from it bright, the ink on the letter
-					// (and a little on the shoulder as it's laid on thick)
-					const float sh = 1 - .35f * v;
-					cv.Rect(x0, y0, w, h, (int)(118 * sh), (int)(112 * sh), (int)(104 * sh), 1);
-					// reversed, as type is (the camera sees the texture upside down: flipped in v as well, it stands upright)
-					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, true, true,
-						(int)std::round(196 - 176 * v), (int)std::round(188 - 170 * v), (int)std::round(174 - 158 * v), 1);
-					if (!clean && cov[r * COLS + c] > 2.6f) cv.Rect(x0 - 2 * S, y0 - 3 * S, w + 4 * S, h + 6 * S, 6, 3, 2, .85f);
+					const float gx = x0 + w * .14f, gy = y0 + h * .1f, gw = w * .72f, gh = h * .8f;
+					const char  ch = glyph[r * COLS + c];
+					// the sort's shoulder, dull and below the face: the roller never touches it
+					cv.Rect(x0, y0, w, h, 88, 84, 78, 1);
+					// the letter stands up from it: lit on one side, its shadow on the other (as the camera sees it, light
+					// from the upper left), then its face, bright lead, black as it's inked. Reversed, as type is (the camera
+					// sees the texture upside down: flipped in v as well, it stands upright)
+					cv.Glyph(ch, gx + 1.5f * S, gy - 1.5f * S, gw, gh, true, true, 30, 27, 24, .8f);
+					cv.Glyph(ch, gx - .8f * S, gy + .8f * S, gw, gh, true, true, 214, 206, 192, .7f);
+					cv.Glyph(ch, gx, gy, gw, gh, true, true,
+						(int)std::round(168 - 156 * v), (int)std::round(160 - 150 * v), (int)std::round(148 - 138 * v), 1);
+					if (k > 2.6f) cv.Glyph(ch, gx - .6f * S, gy - .6f * S, gw * 1.06f, gh * 1.06f, true, true, 6, 4, 3, .9f);   // over-inked: it spreads
 				}
 			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
 				if (g_formeTex) g_oldTex.push_back({ 4, g_formeTex });
@@ -1150,6 +1155,7 @@ namespace hq::print
 		idFloor = -1; idFrame = add("PressFrame"); idScrew = add("PressScrew"); idLever = add("PressLever"); idPlaten = add("PressPlaten");
 		idCarriage = add("PressCarriage"); idTympan = add("PressTympan"); idFrisket = add("PressFrisket"); idForme = add("Forme");
 		idSheet = add("Sheet"); idSheetP = add("SheetPrinted"); idRoller = add("Roller"); idDrum = add("RollerDrum");
+		{ auto& lk = Scene::LookOf(idForme); lk.tint[0] = lk.tint[1] = lk.tint[2] = .55f; }   // (as the paper: the key light burns it out)
 		for (Scene::Id id : { idSheet, idSheetP }) {   // pale paper under the key light burnt out to white and the ink to grey:
 			auto& lk = Scene::LookOf(id);              // toned down to parchment, so the ink reads black on it
 			lk.tint[0] = .42f; lk.tint[1] = .40f; lk.tint[2] = .37f;

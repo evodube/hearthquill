@@ -75,7 +75,7 @@ MATS = {
     'steel':   ('hqsteel', 'hq_flat_n', 90, .7),
     'bristle': ('hqbristle', 'hq_flat_n', 8, .02),
     'drum':    ('hqinkdrum', 'hq_flat_n', 90, .45),
-    'forme':   ('hqforme', 'hq_flat_n', 50, .25),
+    'forme':   ('hqforme', 'hq_flat_n', 12, .03),   # (lead type, dull: shiny it washed out)
     'sheet':   ('hqsheet', 'hq_flat_n', 8, .01),
     'printed': ('hqsheet_printed', 'hq_flat_n', 8, .01),
 }
@@ -135,12 +135,12 @@ def forme_type(w=44, h=30, height=.5):
             u0, u1 = (cc * CW + 3) / 512, ((cc + 1) * CW - 3) / 512
             v0, v1 = (rr * CH + 7) / 352, ((rr + 1) * CH - 7) / 352
             x0, x1, y0, y1, z = X(u0), X(u1), Y(v0), Y(v1), height
-            e = .5 / 512   # the sides: the face's edge, a hair in
+            sd = [[1.5 / 512, 1.5 / 352]] * 4   # the sides: the lead patch Print.cpp paints in the canvas's corner
             quad([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0, 0, 1])
-            quad([[x0, y0, 0], [x1, y0, 0], [x1, y0, z], [x0, y0, z]], [[u0, v0 + e]] * 2 + [[u1, v0 + e], [u0, v0 + e]], [0, 1, 0])
-            quad([[x1, y1, 0], [x0, y1, 0], [x0, y1, z], [x1, y1, z]], [[u1, v1 - e]] * 4, [0, -1, 0])
-            quad([[x1, y0, 0], [x1, y1, 0], [x1, y1, z], [x1, y0, z]], [[u1 - e, v0], [u1 - e, v1], [u1 - e, v1], [u1 - e, v0]], [1, 0, 0])
-            quad([[x0, y1, 0], [x0, y0, 0], [x0, y0, z], [x0, y1, z]], [[u0 + e, v1], [u0 + e, v0], [u0 + e, v0], [u0 + e, v1]], [-1, 0, 0])
+            quad([[x0, y0, 0], [x1, y0, 0], [x1, y0, z], [x0, y0, z]], sd, [0, 1, 0])
+            quad([[x1, y1, 0], [x0, y1, 0], [x0, y1, z], [x1, y1, z]], sd, [0, -1, 0])
+            quad([[x1, y0, 0], [x1, y1, 0], [x1, y1, z], [x1, y0, z]], sd, [1, 0, 0])
+            quad([[x0, y1, 0], [x0, y0, 0], [x0, y0, z], [x0, y1, z]], sd, [-1, 0, 0])
     P = np.array(P, float); U = np.array(U, float); N = np.array(N, float)
     return P, U, N, np.ones((len(P), 4)), I
 
