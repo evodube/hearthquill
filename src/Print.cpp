@@ -136,8 +136,9 @@ namespace hq::print
 		}
 
 		// a pixel canvas, laid out as the camera sees the bed: u left to right, v from the near edge (the bottom of the view)
-		// up. Cell c, r of the forme is at u = c, v = r: the lines start at the left; the sheet, turned over about its long
-		// edge to be read, has them at v = ROWS - 1 - r
+		// up. The forme is mirror writing, every sort the same way: cell c, r at u = COLS - 1 - c (its lines from the
+		// right), v = ROWS - 1 - r (the first line at the top), each letter upright and reversed; the sheet reads true:
+		// cell c, r at u = c, v = ROWS - 1 - r
 		struct Canvas
 		{
 			int W, H; std::vector<std::uint8_t> px;
@@ -174,14 +175,13 @@ namespace hq::print
 				for (int c = 0; c < COLS; ++c) {
 					if (!InCell(c, r)) continue;
 					const float v = clean ? 0 : std::min(1.f, cov[r * COLS + c]);
-					const float x0 = c * cw + 3 * S, y0 = r * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
+					const float x0 = (COLS - 1 - c) * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
 					// the sort's face: its shoulder a duller lead, the letter standing up from it bright, the ink on the letter
 					// (and a little on the shoulder as it's laid on thick)
 					const float sh = 1 - .35f * v;
 					cv.Rect(x0, y0, w, h, (int)(118 * sh), (int)(112 * sh), (int)(104 * sh), 1);
-					// type reads mirrored: upright in the texture, which the camera sees upside down, so the print taken off
-					// it, turned over about its long edge, reads true
-					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, false, false,
+					// reversed, as type is (the camera sees the texture upside down: flipped in v as well, it stands upright)
+					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, true, true,
 						(int)std::round(196 - 176 * v), (int)std::round(188 - 170 * v), (int)std::round(174 - 158 * v), 1);
 					if (!clean && cov[r * COLS + c] > 2.6f) cv.Rect(x0 - 2 * S, y0 - 3 * S, w + 4 * S, h + 6 * S, 6, 3, 2, .85f);
 				}
@@ -279,10 +279,10 @@ namespace hq::print
 			for (int k = 0; k < steps; ++k) {
 				const double x = ax + mx * (k + .5) / steps, z = az + mz * (k + .5) / steps, d = L / steps;
 				for (int r = 0; r < ROWS; ++r) {
-					const double czp = -15 + (r + .5) * 30 / ROWS;
+					const double czp = 15 - (r + .5) * 30 / ROWS;   // (the first line the far one: art/build.py's Forme)
 					for (int c = 0; c < COLS; ++c) {
 						if (!InCell(c, r)) continue;
-						const double cxp = fx0 - 22 + (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;   // (cell c at u = c: art/build.py's Forme)
+						const double cxp = fx0 + 22 - (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;   // (lines from the right)
 						if (std::abs(rx * dvX + rz * dvZ) <= .6 && std::abs(rx * axX + rz * axZ) < HL) cov[r * COLS + c] += (float)(d * .283);
 					}
 				}
@@ -355,6 +355,7 @@ namespace hq::print
 		{
 			View("ink"); bedTarget = 0; Label("Drag the sheet onto the inked type"); NoMeter();
 			sheetShown = true; sheetPrinted = false; flipA = 0; sheetX = 0; sheetY = -34; sheetLift = 6; paper = {};
+			if (g_sheet > 0) { PickGlyphs(); DrawForme(false); }   // fresh type for each sheet (the ink stays as rolled)
 		}
 		void PaperFrame(double dt, bool down, bool pressed, bool released)
 		{

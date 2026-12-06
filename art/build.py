@@ -119,7 +119,7 @@ def plane(w, h, z):
 
 def forme_type(w=44, h=30, height=.5):
     """The forme: its chase (a plane) and a raised block of type for each cell the lines fill (Print.cpp's COLS x ROWS,
-    lens and canvas: cell c, r at u = c, v = r; its face inset 3 x 7 px of the 512 x 352 canvas), each face UV'd onto its
+    lens and canvas: cell c, r at u = COLS-1-c, v = ROWS-1-r; its face inset 3 x 7 px of the 512 x 352 canvas), each face UV'd onto its
     cell, where Print.cpp draws the letter and its ink; the block's sides take the face's edge."""
     COLS, ROWS, CW, CH = 22, 11, 512 / 22, 352 / 11
     lens = [12 if r == 0 else 13 + (r * 7) % 6 if r % 4 == 3 else COLS for r in range(ROWS)]
@@ -131,8 +131,9 @@ def forme_type(w=44, h=30, height=.5):
     quad([[X(0), Y(0), 0], [X(1), Y(0), 0], [X(1), Y(1), 0], [X(0), Y(1), 0]], [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 0, 1])
     for r in range(ROWS):
         for c in range(lens[r]):
-            u0, u1 = (c * CW + 3) / 512, ((c + 1) * CW - 3) / 512
-            v0, v1 = (r * CH + 7) / 352, ((r + 1) * CH - 7) / 352
+            cc, rr = COLS - 1 - c, ROWS - 1 - r   # mirror writing: the lines from the right, the first at the far edge
+            u0, u1 = (cc * CW + 3) / 512, ((cc + 1) * CW - 3) / 512
+            v0, v1 = (rr * CH + 7) / 352, ((rr + 1) * CH - 7) / 352
             x0, x1, y0, y1, z = X(u0), X(u1), Y(v0), Y(v1), height
             e = .5 / 512   # the sides: the face's edge, a hair in
             quad([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [0, 0, 1])
