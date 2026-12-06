@@ -135,6 +135,53 @@ namespace hq::print
 			for (char& g : glyph) g = kLetters[rng() % std::strlen(kLetters)];
 		}
 
+		// the book set in type: its title and text as words of capitals (the type has no others: marks and figures are
+		// left out), laid line by line into the forme's lines, word-wrapped; each sheet sets the next stretch of it (the
+		// book's pages as they'd come off the press), round to the start when it runs out
+		std::vector<std::string> g_words;
+		void ReadWords(const std::string& title, const std::string& text)
+		{
+			g_words.clear();
+			auto add = [](const std::string& src) {
+				std::string w; bool tag = false, ent = false;
+				auto flush = [&] { if (!w.empty()) { g_words.push_back(w); w.clear(); } };
+				for (char ch : src) {
+					if (ch == '<') { tag = true; flush(); continue; }   // (markup in the text: skipped)
+					if (tag) { if (ch == '>') tag = false; continue; }
+					if (ent) { if (ch == ';' || ch == ' ') ent = false; continue; }   // (&amp; and the like: skipped)
+					if (ch == '&') { ent = true; flush(); continue; }
+					if (ch >= 'a' && ch <= 'z') w += (char)(ch - 32);
+					else if (ch >= 'A' && ch <= 'Z') w += ch;
+					else if (ch == '\'' ) continue;                     // (don't -> DONT)
+					else flush();
+				}
+				flush();
+			};
+			add(title); add(text);
+		}
+		bool SetGlyphs(int sheet)
+		{
+			if (g_words.empty()) return false;
+			std::size_t wi = 0, ci = 0;   // the word, and how far into it (a word longer than a line runs on)
+			for (int sh = 0; sh <= sheet; ++sh)
+				for (int r = 0; r < ROWS; ++r) {
+					int c = 0;
+					while (c < lens[r]) {
+						if (wi >= g_words.size()) { wi = 0; ci = 0; }
+						const auto& w = g_words[wi];
+						const int left = (int)(w.size() - ci), room = lens[r] - c;
+						if (left > room && ci == 0 && (int)w.size() <= lens[r] && c > 0) break;   // to the next line
+						const int n = std::min(left, room);
+						for (int k = 0; k < n; ++k, ++c) if (sh == sheet) glyph[r * COLS + c] = w[ci + k];
+						ci += n;
+						if (ci >= w.size()) { ++wi; ci = 0; if (c < lens[r]) { if (sh == sheet) glyph[r * COLS + c] = ' '; ++c; } }
+					}
+					if (sh == sheet) for (; c < COLS; ++c) glyph[r * COLS + c] = ' ';
+				}
+			return true;
+		}
+		void SetType(int sheet) { if (!SetGlyphs(sheet)) PickGlyphs(); }
+
 		// a pixel canvas, laid out as the camera sees the bed: u left to right, v from the near edge (the bottom of the view)
 		// up. The forme is mirror writing, every sort the same way: cell c, r at u = COLS - 1 - c (its lines from the
 		// right), v = ROWS - 1 - r (the first line at the top), each letter upright and reversed; the sheet reads true:
@@ -305,7 +352,7 @@ namespace hq::print
 			View("ink"); bedTarget = 0; sheetShown = false;
 			for (int r = 0; r < ROWS; ++r) lens[r] = r == 0 ? 12 : r % 4 == 3 ? 13 + ((r * 7) % 6) : COLS;
 			std::fill(std::begin(cov), std::end(cov), 0.f);
-			PickGlyphs();
+			SetType(0);
 			ink = {}; rollA = 0;
 			Scene::Hide(idRoller, false); Scene::Hide(idDrum, false);
 			DrawForme(false);
@@ -355,7 +402,7 @@ namespace hq::print
 		{
 			View("ink"); bedTarget = 0; Label("Drag the sheet onto the inked type"); NoMeter();
 			sheetShown = true; sheetPrinted = false; flipA = 0; sheetX = 0; sheetY = -34; sheetLift = 6; paper = {};
-			if (g_sheet > 0) { PickGlyphs(); DrawForme(false); }   // fresh type for each sheet (the ink stays as rolled)
+			if (g_sheet > 0) { SetType(g_sheet); DrawForme(false); }   // the next stretch of the book set for this sheet (the ink stays as rolled)
 		}
 		void PaperFrame(double dt, bool down, bool pressed, bool released)
 		{
@@ -1093,6 +1140,7 @@ namespace hq::print
 		auto& st = GetState();
 		if (book < 0 || book >= (int)st.lib.size()) return;
 		g_book = book; g_copies = std::max(1, copies); g_pages = std::max(1, pages);
+		ReadWords(st.lib[book].title, st.lib[book].text);
 		g_scores.clear(); g_timers.clear(); g_tweens.clear(); g_t = 0; g_sheet = 0; g_paperSum = g_pullSum = 0;
 		g_resultUp = false; g_confirm = false; g_finishClicked = false; g_doneClicked = false;
 		{ std::lock_guard lk(g_hudMtx); g_hud = Hud{}; }
