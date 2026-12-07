@@ -1614,7 +1614,10 @@ namespace Grind
 			if (g_step == 3 && bd.phase == "sew") {
 				h.thread = true;
 				h.eye = L(bd.ndX, bd.ndY, bd.ndZ) + bd.ndQ.Rotate(V{ 0, 0, 5.5 });   // the eye: the needle's top end (it is 12 long, its middle at its origin)
-				const int a = bd.sewing ? bd.sewHole : bd.si - 1;
+				// the thread runs from the last hole stitched to the eye; going down through the next hole it runs along
+				// the page into it (the eye through, the thread with it)
+				if (bd.sewing && bd.ndY + 5.5 < TOP() + .3) h.eye = L(bd.holes[bd.sewHole][0], TOP(), bd.holes[bd.sewHole][1]);
+				const int a = bd.sewing ? bd.sewHole - 1 : bd.si - 1;
 				if (a >= 0) h.anchor = L(bd.holes[a][0], TOP(), bd.holes[a][1]);
 				else { h.tail = true; h.anchor = L(bd.ndX + 1.5, bd.ndY - 2, bd.ndZ + 1); }
 			}
