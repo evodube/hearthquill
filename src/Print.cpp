@@ -1078,6 +1078,7 @@ namespace hq::print
 				// the result card, over the scene (Hearthenchant's): the menu comes back when it's put away
 				std::lock_guard lk(g_hudMtx);
 				g_hud.result = true; g_hud.resTitle = b.value("title", ""); g_hud.resGrade = gname;
+				Audio::Play({ "complete_0", .7f, 1.f });   // Skyrim's skill-up chime: the book's done
 				g_hud.resGradeIdx = grade == rules::Grade::Smudged ? 0 : grade == rules::Grade::Good ? 1 : 2; g_hud.resAvg = avg;
 				char line[160];
 				std::snprintf(line, sizeof line, "<b>%d</b> %s \xC2\xB7 each worth <b>%lldg</b>", g_copies, g_copies > 1 ? "copies" : "copy", value);

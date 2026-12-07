@@ -425,6 +425,7 @@ namespace Audio
 			LoadGame("gold_up_" + std::to_string(i), std::format("Sound\\fx\\itm\\gold\\up\\itm_gold_up_0{}.wav", i + 1).c_str());
 			LoadGame("gold_down_" + std::to_string(i), std::format("Sound\\fx\\itm\\gold\\down\\itm_gold_down_0{}.wav", i + 1).c_str());
 		}
+		LoadGame("complete_0", "Sound\\fx\\ui\\ui_skill_increase.wav");   // the skill-up chime: a book finished
 	}
 
 	void Gold(bool a_up, float a_volume)
