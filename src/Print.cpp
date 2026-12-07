@@ -582,29 +582,40 @@ namespace hq::print
 			if (!LoadHideBase()) return;
 			auto px = g_hideBase.px;
 			const double hx = TX + 12, hz = TZ - 14;
-			// the chalk line, dashed (9 on, 7 off), gone wherever it has been cut; the spine folds marked faintly
-			std::vector<char> cutNear((std::size_t)HPW * HPH, 0), hit((std::size_t)HPW * HPH, 0);
+			// the cutting line, scribed into the grain with a stylus as a leatherworker marks it: a thin dark groove (a
+			// hand's wobble in it) with a faint lit lip on its far side, gone wherever it has been cut; the spine folds
+			// pressed in lighter, broken
+			std::vector<char> cutNear((std::size_t)HPW * HPH, 0), hit((std::size_t)HPW * HPH, 0), lip((std::size_t)HPW * HPH, 0);
 			for (std::size_t i = 0; i < bd.per.size(); ++i)
 				if (bd.cut[i]) { const int cx = (int)HPX(bd.per[i].first + hx), cy = (int)HPY(bd.per[i].second + hz);
 					for (int y = cy - 6; y <= cy + 6; ++y) for (int x = cx - 6; x <= cx + 6; ++x) if (x >= 0 && y >= 0 && x < HPW && y < HPH) cutNear[(std::size_t)y * HPW + x] = 1; }
 			const double x0 = HPX(hx - OX), y0 = HPY(hz - OZ), x1 = HPX(hx + OX), y1 = HPY(hz + OZ);
 			const double corner[5][2] = { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 }, { x0, y0 } };
+			auto scribe = [&](double ax, double ay, double bx, double by, double run0, float depth, bool broken) {
+				const double L = std::hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L;
+				double lx = ax, ly = ay;
+				for (double t = 1; t <= L; t += 1) {
+					const double run = run0 + t;
+					const double wob = std::sin(run * .043) * .55 + std::sin(run * .17 + 1.3) * .25;   // (no ruler: a steady hand)
+					const double x = ax + (bx - ax) * t / L + nx * wob, y = ay + (by - ay) * t / L + ny * wob;
+					const bool gap = broken && std::fmod(run, 22.0) > 15;
+					const bool skip = cutNear[(std::size_t)std::clamp((int)y, 0, HPH - 1) * HPW + std::clamp((int)x, 0, HPW - 1)];
+					if (!gap && !skip) {
+						const float press = depth * (float)(.75 + .25 * std::sin(run * .061 + .7));   // (it bears down unevenly)
+						Stroke(px, lip, HPW, HPH, lx + nx * 1.6, ly + ny * 1.6, x + nx * 1.6, y + ny * 1.6, 1.2, 214, 182, 140, .22f * press);
+						Stroke(px, hit, HPW, HPH, lx, ly, x, y, 2.0, 34, 20, 11, .62f * press);
+					}
+					lx = x; ly = y;
+				}
+			};
 			double run = 0;
 			for (int e = 0; e < 4; ++e) {
-				const double ax = corner[e][0], ay = corner[e][1], bx = corner[e + 1][0], by = corner[e + 1][1], L = std::hypot(bx - ax, by - ay);
-				for (double t = 0; t < L; t += 1, run += 1) {
-					if (std::fmod(run, 16.0) >= 9) continue;
-					const double x = ax + (bx - ax) * t / L, y = ay + (by - ay) * t / L;
-					if (cutNear[(std::size_t)std::clamp((int)y, 0, HPH - 1) * HPW + std::clamp((int)x, 0, HPW - 1)]) continue;
-					Stroke(px, hit, HPW, HPH, x, y, x, y, 4, 245, 238, 220, .95f);
-				}
+				scribe(corner[e][0], corner[e][1], corner[e + 1][0], corner[e + 1][1], run, 1.f, false);
+				run += std::hypot(corner[e + 1][0] - corner[e][0], corner[e + 1][1] - corner[e][1]);
 			}
-			std::fill(hit.begin(), hit.end(), 0);
-			for (const double dx : { -SP, SP })
-				for (double y = HPY(hz - OZ + 2); y < HPY(hz + OZ - 2); y += 16)
-					Stroke(px, hit, HPW, HPH, HPX(hx + dx), y, HPX(hx + dx), std::min(y + 9, HPY(hz + OZ - 2)), 1.5, 240, 232, 210, .4f);
-			// the cuts: a pale raw edge, a dark line down the middle where the leather parted
-			for (const auto [w, r, g, b, a] : { std::tuple{ 7.0, 232, 200, 150, .95f }, std::tuple{ 2.0, 26, 15, 8, 1.f } }) {
+			for (const double dx : { -SP, SP }) { std::fill(hit.begin(), hit.end(), 0); std::fill(lip.begin(), lip.end(), 0); scribe(HPX(hx + dx), HPY(hz - OZ + 2), HPX(hx + dx), HPY(hz + OZ - 2), dx * 37, .5f, true); }
+			// the cuts: the leather parted - a dark split, its raw edge a narrow pale tan either side
+			for (const auto [w, r, g, b, a] : { std::tuple{ 4.0, 176, 140, 100, .7f }, std::tuple{ 2.0, 22, 12, 6, 1.f } }) {
 				std::fill(hit.begin(), hit.end(), 0);
 				for (std::size_t i = 1; i < bd.trail.size(); ++i) {
 					const auto& p = bd.trail[i - 1]; const auto& q = bd.trail[i];
