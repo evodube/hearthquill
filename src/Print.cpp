@@ -702,7 +702,7 @@ namespace hq::print
 			const int    n = std::max(1, (int)std::ceil(Ln / .25));
 			for (int k = 1; k <= n; ++k) {
 				const double px = fx + (cx - fx) * k / n, pz = fz + (cz - fz) * k / n;
-				for (std::size_t i = 0; i < bd.per.size(); ++i) if (std::hypot(bd.per[i].first + HX - px, bd.per[i].second + HZ - pz) < .9) bd.cut[i] = 1;
+				for (std::size_t i = 0; i < bd.per.size(); ++i) if (std::hypot(bd.per[i].first + HX - px, bd.per[i].second + HZ - pz) < 1.7) bd.cut[i] = 1;   // (as wide as the cut drawn)
 			}
 			if (Ln > .05) { bd.devSum += d * n; bd.devN += n; }
 			// a bite of the blades every so far along the cut
@@ -731,14 +731,22 @@ namespace hq::print
 		}
 		double CutCoverage()
 		{
-			// a lone point the blades stepped over (cut on both sides of it) counts as cut: what's left is a real gap
+			// a short stretch the blades stepped over (cut both sides of it, within a unit and a half) counts as cut: what's
+			// left is a real gap
 			std::vector<std::size_t> fill;
 			for (std::size_t i = 0; i < bd.per.size(); ++i) {
 				if (bd.cut[i]) continue;
-				int n = 0;
-				for (std::size_t j = 0; j < bd.per.size() && n < 2; ++j)
-					if (bd.cut[j] && std::hypot(bd.per[i].first - bd.per[j].first, bd.per[i].second - bd.per[j].second) < .75) ++n;
-				if (n >= 2) fill.push_back(i);
+				bool lo = false, hi = false;   // cut on either side along its edge
+				const bool horiz = std::abs(std::abs(bd.per[i].second) - OZ) < 1e-6;
+				for (std::size_t j = 0; j < bd.per.size() && !(lo && hi); ++j) {
+					if (!bd.cut[j]) continue;
+					const double ax = bd.per[j].first - bd.per[i].first, az = bd.per[j].second - bd.per[i].second;
+					const double along = horiz ? ax : az, across = horiz ? az : ax;
+					if (std::abs(across) > .6 && std::hypot(ax, az) > .8) continue;   // (another edge, but a corner's neighbours count)
+					if (std::hypot(ax, az) > 1.6) continue;
+					(along < 0 ? lo : hi) = true;
+				}
+				if (lo && hi) fill.push_back(i);
 			}
 			for (auto i : fill) { bd.cut[i] = 1; g_hideDirty = true; }
 			double s = 0; for (char c : bd.cut) s += c; return s / bd.per.size();
@@ -895,7 +903,21 @@ namespace hq::print
 					CutTo(hx, hz);
 					const double c = CutCoverage();
 					Label(c >= 1 ? "Cut 100%" : "Cut " + std::to_string(std::min(99, (int)std::floor(c * 100))) + "% - follow the scored line all the way round");
-					if (c >= 1) { bd.drag = false; bd.phase = "cutdone"; FinishCut(); }
+					if (c >= .96) {   // the last bits closed along the line: cut all the way round
+						for (std::size_t i = 0; i < bd.per.size(); ++i) {
+							if (bd.cut[i]) continue;
+							bd.cut[i] = 1;
+							const bool horiz = std::abs(std::abs(bd.per[i].second) - OZ) < 1e-6;
+							const double x = bd.per[i].first + HX, z = bd.per[i].second + HZ;
+							bd.trail.push_back({ 1e9, 1e9 });
+							bd.trail.push_back({ x - (horiz ? .3 : 0), z - (horiz ? 0 : .3) });
+							bd.trail.push_back({ x + (horiz ? .3 : 0), z + (horiz ? 0 : .3) });
+						}
+						bd.trail.push_back({ 1e9, 1e9 });
+						g_hideDirty = true;
+						Label("Cut 100%");
+						bd.drag = false; bd.phase = "cutdone"; FinishCut();
+					}
 				} else if (!bd.drag) { bd.shX = hx; bd.shZ = hz; }
 				if (released) bd.drag = false;
 				// RuinsScissor01 lies flat with its blades along +x (tips at x 22, the rings at -22): stood up on its edge,
@@ -1659,7 +1681,7 @@ namespace Grind
 			}
 			if (g_step == 3 && bd.phase == "punch" && !bd.pushing) h.meter = false;
 			if (g_step == 3 && bd.phase == "sew") { h.meter = true; h.n = (float)bd.si / 5; h.z0 = h.z1 = 1; h.redEnd = false; }
-			if (g_step == 3 && bd.phase == "cut") { h.meter = true; h.n = (float)std::min(1.0, CutCoverage() / .97); h.z0 = h.z1 = 1; h.redEnd = false; }
+			if (g_step == 3 && bd.phase == "cut") { h.meter = true; h.n = (float)std::min(1.0, CutCoverage() / .96); h.z0 = h.z1 = 1; h.redEnd = false; }
 			if (g_step == 3 && bd.phase == "glue") {
 				int n = 0; for (char c : bd.glue) n += c;
 				h.meter = true; h.n = (float)std::min(1.0, n / (24.0 * 12) / .92); h.z0 = h.z1 = 1; h.redEnd = false;
