@@ -7,6 +7,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <map>
+
 namespace hq::sync
 {
 	using json = nlohmann::json;
@@ -180,8 +182,9 @@ namespace hq::sync
 
 	namespace
 	{
-		// a printed copy leaving the pack while bartering is a copy sold: reputation for it (5 the first time a title
-		// sells, 1 after) and the week's count for its title, which lowers what the next copies fetch
+		// a printed copy leaving the pack while bartering is a copy sold: it counts at once for the title's market week
+		// (what the next copies fetch), and goes on the merchant's shelf for a day - then townsfolk have bought it and
+		// read it (CheckReaders), and that's where reputation comes from
 		struct Sales : RE::BSTEventSink<RE::TESContainerChangedEvent>
 		{
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
@@ -196,23 +199,77 @@ namespace hq::sync
 				json page = json::parse(st.page.empty() ? "{}" : st.page, nullptr, false);
 				if (page.is_discarded() || i >= st.lib.size()) return RE::BSEventNotifyControl::kContinue;
 				const std::string title = st.lib[i].title;
-				const int before = rules::LevelOf(page.value("xp", 0));
-				int xp = 0;
-				for (int k = 0; k < e->itemCount; ++k) {
-					const int ever = page["everSold"].is_object() ? page["everSold"].value(title, 0) : 0;
-					xp += ever ? 1 : 5;
-					page["everSold"][title] = ever + 1;
-					page["sold"][title] = (page["sold"].is_object() ? page["sold"].value(title, 0) : 0) + 1;
-				}
-				page["xp"] = page.value("xp", 0) + xp;
+				page["sold"][title] = (page["sold"].is_object() ? page["sold"].value(title, 0) : 0) + e->itemCount;
+				// where: the town the player is in (the merchant's)
+				std::string where;
+				if (auto* pc = RE::PlayerCharacter::GetSingleton())
+					if (auto* loc = pc->GetCurrentLocation()) {
+						auto* l = loc;
+						while (l && l->parentLoc && !l->HasKeywordString("LocTypeCity") && !l->HasKeywordString("LocTypeTown") && !l->HasKeywordString("LocTypeSettlement")) l = l->parentLoc;
+						if (l && l->GetName() && *l->GetName()) where = l->GetName();
+					}
+				if (!page["readers"].is_array()) page["readers"] = json::array();
+				page["readers"].push_back({ { "ref", e->newContainer }, { "form", book->GetFormID() }, { "n", e->itemCount }, { "day", game::DaysPassed() }, { "where", where } });
 				st.page = page.dump();
 				st.Parse();
-				if (rules::LevelOf(st.xp) != before) pool::ApplyAll();   // a reputation level: every book worth more
-				else pool::Apply(i);                                       // this title: a little less, the market filling
-				logger::info("sold {} {} cop{} of \"{}\" (+{} reputation)", e->itemCount, rules::GradeName(g), e->itemCount == 1 ? "y" : "ies", title, xp);
+				pool::Apply(i);   // this title: a little less, the market filling
+				logger::info("sold {} {} cop{} of \"{}\" in {}: on the shelf a day", e->itemCount, rules::GradeName(g), e->itemCount == 1 ? "y" : "ies", title, where.empty() ? "?" : where);
 				return RE::BSEventNotifyControl::kContinue;
 			}
 		};
+	}
+
+	void CheckReaders()
+	{
+		auto& st = GetState();
+		if (st.page.empty()) return;
+		json page = json::parse(st.page, nullptr, false);
+		if (page.is_discarded() || !page["readers"].is_array() || page["readers"].empty()) return;
+		const float now = game::DaysPassed();
+		const int   before = rules::LevelOf(page.value("xp", 0));
+		json keep = json::array();
+		const std::size_t had = page["readers"].size();
+		double gained = 0;
+		std::map<std::string, std::pair<int, std::string>> told;   // title -> copies read, where
+		for (auto& r : page["readers"]) {
+			if (now - r.value("day", now) < 1.0f) { keep.push_back(r); continue; }
+			auto* book = RE::TESForm::LookupByID<RE::TESObjectBOOK>(r.value("form", 0u));
+			auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(r.value("ref", 0u));
+			std::size_t i; rules::Grade g;
+			if (!book || !ref || !pool::Which(book, i, g) || i >= st.lib.size()) continue;
+			// what's still on the shelf (copies bought back aren't read)
+			int have = 0;
+			{
+				auto inv = ref->GetInventoryCounts([book](RE::TESBoundObject& x) { return &x == book; });
+				if (auto it = inv.find(book); it != inv.end()) have = it->second;
+			}
+			const int n = std::min(have, r.value("n", 0));
+			if (n <= 0) continue;
+			ref->RemoveItem(book, n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+			const auto& b = st.lib[i];
+			const int firstRead = page["everRead"].is_object() ? page["everRead"].value(b.title, 0) : 0;
+			double rep = n * rules::Renown(b.effChars, g);
+			if (firstRead == 0) rep += 5 * rules::Craft(rules::VisibleText(b.text));   // a new title talked about
+			page["everRead"][b.title] = firstRead + n;
+			gained += rep;
+			auto& t = told[b.title]; t.first += n; if (t.second.empty()) t.second = r.value("where", "");
+		}
+		page["readers"] = keep;
+		if (keep.size() == had) return;   // nothing due yet
+		const double frac = page.value("xpFrac", 0.0) + gained;
+		const int    whole = static_cast<int>(std::floor(frac));
+		page["xp"] = page.value("xp", 0) + whole;
+		page["xpFrac"] = frac - whole;
+		st.page = page.dump();
+		st.Parse();
+		if (rules::LevelOf(st.xp) != before) pool::ApplyAll();
+		for (auto& [title, t] : told) {
+			const std::string msg = (t.second.empty() ? std::string("Word spreads") : "Word spreads in " + t.second) + ": " + std::to_string(t.first) +
+				(t.first == 1 ? " reader" : " readers") + " took home \"" + title + "\"";
+			RE::DebugNotification(msg.c_str());
+			logger::info("{} (+{:.1f} reputation)", msg, gained);
+		}
+		if (rules::LevelOf(st.xp) > before) RE::DebugNotification(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more").c_str());
 	}
 
 	void InstallSales()

@@ -1067,7 +1067,8 @@ namespace hq::print
 				const auto nd = rules::NeedsFor(g_pages, g_copies);   // the materials for this run (the menu measured the pages)
 				const int take[5] = { nd.paper, nd.ink, nd.charcoal, nd.strips, nd.leather };
 				for (int i = 0; i < 5; ++i) j["inv"][rules::kItems[i].key] = j["inv"].value(rules::kItems[i].key, 0) - take[i];
-				const long long value = rules::BookValue(rules::VisibleLength(b.value("text", "")), rules::LevelOf(j.value("xp", 0)), grade);
+				const double    effChars = g_book < (int)st.lib.size() ? st.lib[g_book].effChars : 0.0;
+				const long long value = rules::BookValue(static_cast<std::size_t>(effChars), rules::LevelOf(j.value("xp", 0)), grade);
 				char hint[384];
 				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);

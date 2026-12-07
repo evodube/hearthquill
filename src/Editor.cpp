@@ -384,8 +384,11 @@ namespace hq::editor
 				if (d->EventFlag == ImGuiInputTextFlags_CallbackResize) { auto* s = static_cast<std::string*>(d->UserData); s->resize(d->BufTextLen); d->Buf = s->data(); }
 				return 0;
 			};
+			const std::size_t before = srcText.size();
 			if (ImGui::InputTextMultiline("##src", srcText.data(), srcText.capacity() + 1, { -1, height - 50 }, ImGuiInputTextFlags_CallbackResize, cb, &srcText)) {
 				doc = Parse(srcText); text = Serialize(doc); changed = true;
+				// (in the tags view: a few characters a frame is typing, a lump is a paste)
+				if (srcText.size() > before) { const double d = static_cast<double>(srcText.size() - before); (d > 8 ? pasted : typed) += d; lastKey = ImGui::GetTime(); }
 			}
 			ImGui::PopID();
 			return changed;
@@ -446,9 +449,9 @@ namespace hq::editor
 				io.InputQueueCharacters.resize(0);
 				const std::size_t room = limit > Visible(doc) ? limit - Visible(doc) : 0;
 				if (s.size() > room + (HasSel() ? 1u : 0u)) s.resize(room);
-				if (!s.empty()) { Push(); const bool ts = typeSet; Insert(s); typeSet = ts; Changed(); }
+				if (!s.empty()) { Push(); const bool ts = typeSet; Insert(s); typeSet = ts; Changed(); typed += static_cast<double>(s.size()); lastKey = ImGui::GetTime(); }
 			}
-			if (key(ImGuiKey_Enter) || key(ImGuiKey_KeypadEnter)) { if (Visible(doc) < limit) edit([&] { Insert(U"\n"); }); }
+			if (key(ImGuiKey_Enter) || key(ImGuiKey_KeypadEnter)) { if (Visible(doc) < limit) { edit([&] { Insert(U"\n"); }); typed += 1; lastKey = ImGui::GetTime(); } }
 			if (key(ImGuiKey_Backspace)) {
 				if (HasSel()) edit([&] { DeleteSel(); });
 				else if (cur.k > 0) edit([&] { doc[cur.p].ch.erase(doc[cur.p].ch.begin() + --cur.k); anc = cur; });
@@ -518,7 +521,7 @@ namespace hq::editor
 						std::u32string s = Dec(clip);
 						const std::size_t room = limit > Visible(doc) ? limit - Visible(doc) : 0;
 						if (s.size() > room) s.resize(room);
-						if (!s.empty()) edit([&] { Insert(s); });
+						if (!s.empty()) { edit([&] { Insert(s); }); pasted += static_cast<double>(s.size()); lastKey = ImGui::GetTime(); }
 					}
 				}
 				if (ImGui::IsKeyPressed(ImGuiKey_Z, true) && !undo.empty()) { redo.push_back({ doc, cur, anc }); doc = undo.back().d; cur = undo.back().cur; anc = undo.back().anc; undo.pop_back(); Changed(); }

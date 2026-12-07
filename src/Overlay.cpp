@@ -2,6 +2,7 @@
 // (src/Overlay.cpp there), which has been through players' setups: the input dispatch hook, keys read back from Windows so
 // none stick, the game paused and its controls off while the menu is open.
 #include "Overlay.h"
+#include "Sync.h"
 
 #include "Book.h"
 #include "Menu.h"
@@ -436,6 +437,13 @@ namespace hq::overlay
 				g_hwnd = desc.OutputWindow;
 			}
 			if (sc != g_sc) return;
+			{   // every few seconds, out of the menus: copies a day on merchants' shelves are bought and read (game thread)
+				static auto s_next = std::chrono::steady_clock::now();
+				if (const auto now = std::chrono::steady_clock::now(); now >= s_next && !g_open && !g_wantOpen && !g_lab) {
+					s_next = now + std::chrono::seconds(10);
+					if (auto* t = SKSE::GetTaskInterface()) t->AddTask([] { sync::CheckReaders(); });
+				}
+			}
 			if (g_wantOpen != g_open) ApplyOpen(g_wantOpen);
 			{   // the run's scene went away with the window still up: the menu comes back, reloaded (its result in)
 				static bool s_wasLab = false;

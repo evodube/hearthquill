@@ -100,7 +100,21 @@ namespace hq::menu
 		}
 		int Level() { return LevelOf(S.value("xp", 0)); }
 		Grade GradeFrom(const std::string& g) { return g == "Fine" ? Grade::Fine : g == "Smudged" ? Grade::Smudged : Grade::Good; }
-		long long BookValue(const json& b, Grade g) { return rules::BookValue(Vis(b.value("text", "")).vis.size(), Level(), g); }
+		// a book's effort ({typed, pasted, secs} on its entry; none: from before it was kept) and what it's worth by it
+		rules::Effort EffortOf(const json& b)
+		{
+			const auto it = b.find("eff");
+			if (it == b.end() || !it->is_object()) return {};
+			return { it->value("typed", 0.0), it->value("pasted", 0.0), it->value("secs", 0.0) };
+		}
+		double EffChars(const json& b) { return rules::EffortChars(Vis(b.value("text", "")).vis, EffortOf(b)); }
+		long long BookValue(const json& b, Grade g) { return rules::BookValue(static_cast<std::size_t>(EffChars(b)), Level(), g); }
+		// the desk's effort, a fresh one for a new book; text written before effort was kept is credited as 60% typed
+		json FreshEffort(const std::string& text = "")
+		{
+			const double t = static_cast<double>(Vis(text).vis.size()) * .6;
+			return { { "typed", t }, { "pasted", 0.0 }, { "secs", t / 5 } };
+		}
 		book::Fonts BookFonts() { return { overlay::GetFonts().book, overlay::GetFonts().bookItalic }; }
 		int PagesOf(const json& b) { return book::PagesOf(b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); }
 		std::string CoverLabel(const json& b)
@@ -173,14 +187,16 @@ namespace hq::menu
 				S["cur"] = (*d)["id"];
 			}
 			(*d)["title"] = S.value("title", ""); (*d)["author"] = S.value("author", ""); (*d)["text"] = S.value("text", ""); (*d)["saved"] = NowMs();
+			(*d)["eff"] = S["eff"];
 			Save();
 			if (!quiet) Toast("Saved \"" + (S.value("title", "").empty() ? std::string("Untitled") : S.value("title", "")) + "\" to your drafts");
 			return true;
 		}
-		void LoadDesk(const std::string& t, const std::string& a, const std::string& x, const json& id)
+		void LoadDesk(const std::string& t, const std::string& a, const std::string& x, const json& id, const json& eff = json())
 		{
 			S["cur"] = id.is_string() ? id : json(nullptr);
 			S["title"] = t; S["author"] = a; S["text"] = x;
+			S["eff"] = eff.is_object() ? eff : FreshEffort(x);
 		}
 		void LeaveCurrent() { if (IsDirty() && SaveDraft(true)) Toast("Saved \"" + (S.value("title", "").empty() ? std::string("Untitled") : S.value("title", "")) + "\" to your drafts"); }
 
@@ -206,6 +222,14 @@ namespace hq::menu
 			ImGui::TextColored(vis.size() >= kMaxChars ? SMUDGED : DIM, "%s / %s characters  ·  %s words", Num(static_cast<long long>(vis.size())).c_str(), Num(kMaxChars).c_str(), Num(static_cast<long long>(words)).c_str());
 			g_ed.Load(S.value("text", ""));
 			if (g_ed.Draw("manuscript", ImGui::GetContentRegionAvail().y - 56, EdFonts(), kMaxChars)) S["text"] = g_ed.Text();
+			// the book's effort: what was typed and pasted, and the time spent writing (while keys were going)
+			if (!S["eff"].is_object()) S["eff"] = FreshEffort(S.value("text", ""));
+			if (g_ed.typed > 0 || g_ed.pasted > 0) {
+				S["eff"]["typed"] = S["eff"].value("typed", 0.0) + g_ed.typed;
+				S["eff"]["pasted"] = S["eff"].value("pasted", 0.0) + g_ed.pasted;
+				g_ed.typed = g_ed.pasted = 0;
+			}
+			if (g_ed.lastKey >= 0 && ImGui::GetTime() - g_ed.lastKey < 5) S["eff"]["secs"] = S["eff"].value("secs", 0.0) + ImGui::GetIO().DeltaTime;
 			if (g_ed.saveRequested) { g_ed.saveRequested = false; if (!SaveDraft(false)) Toast("Nothing to save yet."); }
 			if (Btn("Save book")) { if (!SaveDraft(false)) Toast("Nothing to save yet."); }
 			ImGui::SameLine();
@@ -304,6 +328,12 @@ namespace hq::menu
 			row("Title", title.empty() ? "Untitled" : title);
 			row("Author", author.empty() ? "Anonymous" : author);
 			row("Length", Num(static_cast<long long>(Vis(text).vis.size())) + " characters, " + std::to_string(PagesOf(cur)) + " pages");
+			{
+				const double c = rules::Craft(Vis(text).vis);
+				json eff = S["eff"].is_object() ? S["eff"] : FreshEffort(text);
+				const json probe{ { "text", text }, { "eff", eff } };
+				row("Craft", std::string(rules::CraftName(c)) + ": " + Num(rules::JsRound(EffChars(probe))) + " of its characters count toward its worth and its readers");
+			}
 			row("Cover", COVERS[cover].name);
 			row("Colour", DYES[dye].name);
 			row("Game mesh", pool::CoverModel(static_cast<std::uint8_t>(cover), static_cast<std::uint8_t>(dye)));
@@ -311,7 +341,7 @@ namespace hq::menu
 			const bool full = S["lib"].size() >= static_cast<std::size_t>(kPoolSize), empty = IsEmpty();
 			if (Btn("Bind book", false, !full && !empty)) {
 				S["lib"].push_back({ { "title", title.empty() ? "Untitled" : title }, { "author", author.empty() ? "Anonymous" : author },
-					{ "cover", cover }, { "dye", dye }, { "text", text } });
+					{ "cover", cover }, { "dye", dye }, { "text", text }, { "eff", S["eff"].is_object() ? S["eff"] : FreshEffort(text) } });
 				Toast("Bound \"" + (title.empty() ? std::string("Untitled") : title) + "\" in " + (dye ? std::string(DYES[dye].name) + " " : "") +
 					COVERS[cover].name + ": slot " + std::to_string(S["lib"].size()) + " of " + std::to_string(kPoolSize));
 				const json cid = S["cur"];
@@ -383,7 +413,7 @@ namespace hq::menu
 				ImGui::Text("%s characters%s", Num(static_cast<long long>(Vis(d.value("text", "")).vis.size())).c_str(),
 					S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>() ? " · open on the desk" : "");
 				if (Btn("Open")) {
-					if (!(S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>())) { LeaveCurrent(); LoadDesk(d.value("title", ""), d.value("author", ""), d.value("text", ""), d["id"]); Save(); }
+					if (!(S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>())) { LeaveCurrent(); LoadDesk(d.value("title", ""), d.value("author", ""), d.value("text", ""), d["id"], d.value("eff", json())); Save(); }
 					g_tab = "desk";
 				}
 				ImGui::SameLine();
@@ -412,6 +442,11 @@ namespace hq::menu
 				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", b.value("title", "").c_str()); ImGui::PopFont();
 				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str());
 				ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
+				{
+					const double c = rules::Craft(Vis(b.value("text", "")).vis);
+					ImGui::TextColored(c >= .5 ? DIM : SMUDGED, "Craft: %s", rules::CraftName(c));
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing.");
+				}
 				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; Audio::Play({ "bookopen_0", .55f, 1.f }); }
 				ImGui::SameLine();
 				if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
@@ -446,7 +481,12 @@ namespace hq::menu
 			}
 			if (S.value("press", false)) {
 				Heading("Printed copies in your pack");
-				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one. Every sale earns reputation.");
+				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one.");
+				{
+					int waiting = 0;
+					if (S["readers"].is_array()) for (auto& r : S["readers"]) waiting += r.value("n", 0);
+					if (waiting > 0) ImGui::TextColored(GOLD, "On merchants' shelves: %d %s, waiting for readers", waiting, waiting == 1 ? "copy" : "copies");
+				}
 				if (S["stock"].empty()) ImGui::TextColored(DIM, "None in your pack.");
 				for (std::size_t i = 0; i < S["stock"].size(); ++i) {
 					const auto s2 = S["stock"][i];

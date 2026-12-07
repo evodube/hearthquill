@@ -22,3 +22,9 @@
 - **rustling paper** by keweldog (https://freesound.org/s/181774/), CC0. Cut into takes for the sheets.
 - Book, leather, coin, page and latch sounds from **RPG Audio** by Kenney (https://kenney.nl/assets/rpg-audio), CC0.
 - The sound player (src/Audio.cpp) is adapted from Hearthenchant by the same author.
+
+## Word lists
+- **words.txt**: dwyl/english-words, `words_alpha.txt` (https://github.com/dwyl/english-words), released under the
+  Unlicense (public domain). Used to judge whether a book is written in real words.
+- **lore.txt**: Tamriel's own names (places, people, gods, races, the dragon tongue), written for this mod.
+

@@ -78,7 +78,7 @@ namespace hq::pool
 		const int    level = rules::LevelOf(st.xp);
 		const auto   sold = st.sold.find(b.title);
 		const double sat = rules::SaleFactor(sold == st.sold.end() ? 0 : sold->second, level);
-		const auto   vis = rules::VisibleLength(b.text);
+		const auto   vis = static_cast<std::size_t>(b.effChars);   // (its length as written: the effort behind it)
 		for (const auto g : { rules::Grade::Good, rules::Grade::Fine, rules::Grade::Smudged }) {
 			auto* form = GradeForm(i, g);
 			if (!form) continue;

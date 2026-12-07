@@ -36,11 +36,31 @@ namespace hq::rules
 
 	// Skyrim book markup removed: <b> <i> <u>, <p align=..>, </p>, <font size=..>, </font>, <br>, [pagebreak]
 	std::size_t VisibleLength(std::string_view text);
+	std::string VisibleText(std::string_view text);   // the same, the text itself
 
 	// price = round((10 + 0.6 * sqrt(visibleChars)) * REPM[level] * GRADE)
 	inline long long BookValue(std::size_t visibleChars, int level, Grade g)
 	{
 		return JsRound((10 + .6 * std::sqrt(static_cast<double>(visibleChars))) * kRepM[level] * GradeMult(g));
+	}
+
+	// ---- how much a book is worth its length: the effort behind it, not just its size
+	// What was written into it: characters typed (at most 5 a second of active writing - no macro), pasted ones at half,
+	// none of it more than the book's own length. A book from before this was kept (typed < 0) counts 60% of its length.
+	struct Effort { double typed = -1, pasted = 0, secs = 0; };
+	// Whether it reads as writing (0..1): real words (an English dictionary and Tamriel's own names - not keyboard mash),
+	// some variety in them (not one word over and over), and no sentence pasted in again and again
+	double Craft(std::string_view visibleText);
+	void   LoadWords();     // the word lists (SKSE\Plugins\Hearthquill\words.txt, lore.txt); in the background, once
+	bool   WordsReady();
+	// the characters a book is priced and read by: its effort, as writing (Craft)
+	double EffortChars(std::string_view visibleText, const Effort& e);
+	inline const char* CraftName(double c) { return c >= .8 ? "Fine" : c >= .5 ? "Fair" : c >= .2 ? "Thin" : "Gibberish"; }
+	// reputation a reader brings, by the book's effort and the copy's grade: about 2 for a solid 2,500-character story
+	inline double Renown(double effortChars, Grade g)
+	{
+		const double r = std::min(4.0, std::sqrt(std::max(0.0, effortChars)) / 25.0);
+		return r * (g == Grade::Fine ? 1.25 : g == Grade::Smudged ? .3 : 1.0);
 	}
 
 	// each title sells 3 + level copies a week at full price, then -20% per extra copy, down to 30%

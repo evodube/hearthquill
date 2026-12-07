@@ -12,5 +12,6 @@ namespace hq::sync
 	// printed copies to the player's pack, as real books: the Good ones the book's own form, Fine and Smudged a form each
 	// (given one the first time), named and valued by grade. Game thread.
 	void        GiveCopies(int libIndex, const char* grade, int n);
-	void        InstallSales();               // copies sold to merchants: counted for reputation and the market week
+	void        InstallSales();               // copies sold to merchants: counted for the market week, shelved a day
+	void        CheckReaders();               // copies a day on a merchant's shelf: bought and read - reputation. Game thread
 }

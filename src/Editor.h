@@ -32,6 +32,9 @@ namespace hq::editor
 		const std::string& Text() const { return text; }
 		bool  Focused() const { return focused; }
 		bool  saveRequested = false;   // Ctrl+S
+		// what went into it since the desk last took them (Menu.cpp adds them to the book's effort): characters typed,
+		// characters pasted, and when a key was last pressed (ImGui time)
+		double typed = 0, pasted = 0, lastKey = -1;
 
 	private:
 		struct Pos { int p = 0, k = 0; bool operator==(const Pos& o) const { return p == o.p && k == o.k; } };

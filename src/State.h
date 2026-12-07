@@ -16,6 +16,8 @@ namespace hq
 		std::string   title, author, text;
 		std::uint8_t  cover = 0, dye = 0;
 		std::int16_t  slotFine = -1, slotSmudged = -1;   // pool slots of its Fine and Smudged copies (its own: the Good ones)
+		rules::Effort eff;                               // what went into writing it (Rules.h)
+		double        effChars = 0;                      // its characters by that effort: what it's priced and read by
 	};
 
 	struct State
