@@ -78,6 +78,7 @@ MATS = {
     'forme':   ('hqforme', 'hq_flat_n', 12, .03),   # (lead type, dull: shiny it washed out)
     'sheet':   ('hqsheet', 'hq_flat_n', 8, .01),
     'printed': ('hqsheet_printed', 'hq_flat_n', 8, .01),
+    'ruins':   ('textures\\clutter\\ruins\\RuinsTools', 'textures\\clutter\\ruins\\RuinsTools_n', 30, .3),   # the game's (the shears)
 }
 
 def texpath(t):
@@ -116,6 +117,61 @@ def plane(w, h, z):
     pos = np.array([[-w / 2, h / 2, z], [w / 2, h / 2, z], [w / 2, -h / 2, z], [-w / 2, -h / 2, z]])
     uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float)
     return pos, uv, np.tile([0, 0, 1.], (4, 1)), np.ones((4, 4)), [0, 2, 1, 0, 3, 2]
+
+def read_bstrishape(path):
+    """The first BSTriShape of a game mesh (SSE, full-precision positions): positions, UVs, normals, colours, triangles."""
+    import struct
+    b = open(path, 'rb').read(); p = b.index(b'\n') + 1 + 5
+    nb, = struct.unpack_from('<I', b, p + 4); p += 12
+    for _ in range(3): p += 1 + b[p]
+    nt, = struct.unpack_from('<H', b, p); p += 2; types = []
+    for _ in range(nt):
+        n, = struct.unpack_from('<I', b, p); p += 4; types.append(b[p:p + n].decode()); p += n
+    bt = struct.unpack_from(f'<{nb}H', b, p); p += 2 * nb
+    sz = struct.unpack_from(f'<{nb}I', b, p); p += 4 * nb
+    ns, _ = struct.unpack_from('<II', b, p); p += 8
+    for _ in range(ns):
+        n, = struct.unpack_from('<I', b, p); p += 4 + n
+    ng, = struct.unpack_from('<I', b, p); p += 4 + 4 * ng
+    for i in range(nb):
+        if types[bt[i]] == 'BSTriShape': break
+        p += sz[i]
+    _, ne = struct.unpack_from('<iI', b, p); p += 8 + 4 * ne + 4 + 4 + 12 + 36 + 4 + 4 + 16 + 12
+    desc, = struct.unpack_from('<Q', b, p); p += 8
+    ntri, nv, _ = struct.unpack_from('<HHI', b, p); p += 8
+    vs = (desc & 0xF) * 4; o_uv = ((desc >> 8) & 0xF) * 4; o_n = ((desc >> 16) & 0xF) * 4; o_c = ((desc >> 24) & 0xF) * 4
+    V = np.frombuffer(b[p:p + vs * nv], np.uint8).reshape(nv, vs); p += vs * nv
+    P = V[:, 0:12].copy().view('<f4').reshape(nv, 3).astype(float)
+    U = V[:, o_uv:o_uv + 4].copy().view('<f2').reshape(nv, 2).astype(float)
+    N = V[:, o_n:o_n + 3].astype(float) / 127.5 - 1; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+    C = V[:, o_c:o_c + 4].astype(float) / 255 if o_c else np.ones((nv, 4))
+    I = np.frombuffer(b[p:p + 6 * ntri], '<u2').astype(int)
+    return P, U, N, C, I
+
+def build_shears():
+    """The game's embalming scissors (Clutter\\Ruins\\RuinsScissor01) as their two halves, to open and close about the
+    pivot (the origin, its axis z): each half a straight lever, its ring one side of the pivot and its blade the other.
+    The pivot's own pieces go with A."""
+    src = os.path.join(HERE, 'vanilla', 'ruinsscissor01.nif')   # (from Skyrim - Meshes0.bsa; kept out of the repo)
+    if not os.path.exists(src): print('build_shears: no', src, '- ShearsA/B left as they are'); return
+    P, U, N, C, I = read_bstrishape(src)
+    T = I.reshape(-1, 3)
+    # its pieces: the two blades apart (x > -2, below z 0), the handles and pivot welded as one - split by each
+    # triangle's middle: a handle by the side it's on, a blade by the side it's on (crossing to the other handle's half)
+    blade = np.zeros(len(P), bool)
+    for comp in components(P, I):
+        if P[comp][:, 0].min() > -3 and P[comp][:, 2].max() < .5: blade[comp] = True
+    tside = np.zeros(len(T), int)
+    for k, t in enumerate(T):
+        c = P[t].mean(0)
+        if blade[t[0]]: tside[k] = 0 if c[1] < 0 else 1
+        elif abs(c[0]) < 1.6: tside[k] = 0                 # the pivot's rivet: with A
+        else: tside[k] = 0 if c[1] > 0 else 1
+    for k, nm in ((0, 'ShearsA'), (1, 'ShearsB')):
+        tt = T[tside == k]
+        used = np.unique(tt); remap = -np.ones(len(P), int); remap[used] = np.arange(len(used))
+        lab_nif(nm, [(nm, P[used], U[used], N[used], C[used], remap[tt].ravel(), 'ruins', False)])
+        print(nm, len(used), 'verts', len(tt), 'tris')
 
 def forme_type(w=44, h=30, height=.5):
     """The forme: its chase (a plane) and a raised block of type for each cell the lines fill (Print.cpp's COLS x ROWS,
@@ -402,5 +458,5 @@ def build_lab_tools():
 
 if __name__ == '__main__' and 'lab' in sys.argv:
     dds(asset('pressfloor.jpg'), 'pressfloor', 'dxt1')
-    build_lab(); build_lab_tools()
+    build_lab(); build_lab_tools(); build_shears()
     print(sorted(os.listdir(LAB)))

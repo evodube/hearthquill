@@ -78,7 +78,7 @@ namespace hq::print
 		double bedTarget = 0, carX = 0, tympanA = 0, frisketA = 0, pullP = 0, drumA = 0;
 		double sheetX = 0, sheetY = 0, sheetLift = 0, flipA = 0; bool sheetShown = false, sheetPrinted = false;
 		Scene::Id idFrame, idScrew, idLever, idPlaten, idCarriage, idTympan, idFrisket, idForme, idSheet, idSheetP, idFloor;
-		Scene::Id idRoller, idDrum, idAwl, idNeedle, idBrush, idShears, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idBook;
+		Scene::Id idRoller, idDrum, idAwl, idNeedle, idBrush, idShears, idShearsB, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idBook;
 		Scene::Id idMark[5], idHole[5], idSew[6];
 
 		void Label(std::string s, int kind = 0) { std::lock_guard lk(g_hudMtx); g_hud.label = std::move(s); g_hud.labelKind = kind; }
@@ -495,7 +495,7 @@ namespace hq::print
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
 			bool sewing = false, sewShown = false, sewPulled = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
-			double shX = 0, shZ = 0, shA = 0, shWant = 0, biteT = -9; int shSign = 1;
+			double shX = 0, shZ = 0, shA = 0, shWant = 0, biteT = -9, snipP = 0, shOpen = -.12; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
 			double fold = 0, foldBase = 0, foldDragX = 0, pT = 0; bool coverShown = false, sent = false, coverClean = false;
@@ -667,7 +667,7 @@ namespace hq::print
 			Scene::Hide(idHide, false); Scene::Place(idHide, L(HX, Y0 + .12, HZ), {});
 			g_hideCleared = false; DrawHide();
 			Audio::Play({ "hide_0", .6f, 1.f });
-			Scene::Hide(idShears, false); bd.shX = HX - OX - 5; bd.shZ = HZ - OZ;
+			Scene::Hide(idShears, false); Scene::Hide(idShearsB, false); bd.shX = HX - OX - 5; bd.shZ = HZ - OZ;
 			Label("Cut the cover from this run's Leather: shears along the chalk line");
 		}
 		std::pair<double, double> Nearest(double lx, double lz)
@@ -696,7 +696,7 @@ namespace hq::print
 			}
 			if (Ln > .05) { bd.devSum += d * n; bd.devN += n; }
 			// a bite of the blades every so far along the cut
-			static double s_snip = 0;
+			double& s_snip = bd.snipP;
 			s_snip += Ln;
 			if (s_snip > 2.4) {   // a blade's length: the shears close - each snip a bite as you cut, quicker and sharper cut quick
 				const double fast = std::clamp((g_t - bd.biteT) > 0 ? 2.4 / (g_t - bd.biteT) / 20.0 : 1.0, 0.0, 1.0);   // (blade-lengths a second, over 20)
@@ -737,7 +737,7 @@ namespace hq::print
 		void FinishCut()
 		{
 			bd.cutScore = std::clamp((int)std::round(100 - std::max(0.0, bd.devSum / std::max(1.0, bd.devN) - .5) * 22), 0, 100);
-			Scene::Hide(idShears, true);
+			Scene::Hide(idShears, true); Scene::Hide(idShearsB, true);
 			Label(bd.cutScore >= 80 ? "A clean cut" : bd.cutScore >= 50 ? "A little wavy" : "Ragged edges", bd.cutScore >= 50 ? 1 : 2);
 			// the cut piece stays lying where it was cut, the rest of the hide round it (the hole showed bare wood until the
 			// cover came in)
@@ -899,7 +899,18 @@ namespace hq::print
 				// each snip a bite: the shears push in and dip as the blades close, and ease back
 				const double bt = (g_t - bd.biteT) / .16, bite = bt >= 0 && bt < 1 ? std::sin(bt * PI) : 0;
 				const V at = L(bd.shX - dx * (2.2 - bite * .8), Y0 + lift - bite * .3, bd.shZ - dz * (2.2 - bite * .8));
-				Scene::Place(idShears, at, RotZL(-bd.shA) * RotYL(.18 + bite * .14) * RotX(1.35), .32f);
+				// the blades: opening as the shears go on along the line, shut at each blade's length (the snip) - a half
+				// turned about the pivot each way (ShearsA one way, B the other; 0 as the game's mesh lies, a little open)
+				double want = -.06;   // at rest: a little open
+				if (bd.drag) {
+					const double u = std::clamp(bd.snipP / 2.4, 0.0, 1.0);
+					want = u < .7 ? .06 - .26 * std::sin(u / .7 * PI / 2) : -.2 + .26 * (u - .7) / .3;   // open wide, then close on the cut
+					if (g_t - bd.biteT < .1) want = .06;                                                     // shut as it snips
+				}
+				bd.shOpen += (want - bd.shOpen) * std::min(1.0, dt * 30);
+				const Q base = RotZL(-bd.shA) * RotYL(.18 + bite * .14) * RotX(1.35);
+				Scene::Place(idShears, at, base * RotZL(bd.shOpen), .32f);
+				Scene::Place(idShearsB, at, base * RotZL(-bd.shOpen), .32f);
 			} else if (ph == "glue") {
 				if (pressed) { bd.drag = true; g_lastPX = 1e9; }
 				if (released) { bd.drag = false; g_lastPX = 1e9; }
@@ -1180,10 +1191,10 @@ namespace hq::print
 		idBackP = add("CoverBackPasted"); idSpineP = add("CoverSpinePasted"); idFrontP = add("CoverFrontPasted");
 		for (int k = 0; k < 5; ++k) { idMark[k] = add(("Mark" + std::to_string(k + 1)).c_str()); idHole[k] = add(("Hole" + std::to_string(k + 1)).c_str()); }
 		for (int k = 2; k <= 5; ++k) idSew[k] = add(("Sew" + std::to_string(k)).c_str());
-		idShears = Scene::Add("Clutter\\Ruins\\RuinsScissor01.nif");   // the vanilla embalming scissors
+		idShears = add("ShearsA"); idShearsB = add("ShearsB");   // the game's embalming scissors (RuinsScissor01), its halves apart to open and close
 		const auto& b = st.lib[book];
 		idBook = Scene::Add(pool::CoverModel(b.cover, b.dye));
-		for (Scene::Id id : { idSheet, idSheetP, idRoller, idDrum, idAwl, idNeedle, idBrush, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idShears, idBook }) Scene::Hide(id, true);
+		for (Scene::Id id : { idSheet, idSheetP, idRoller, idDrum, idAwl, idNeedle, idBrush, idBlock, idHide, idBack, idSpine, idFront, idBackP, idSpineP, idFrontP, idShears, idShearsB, idBook }) Scene::Hide(id, true);
 		for (int k = 0; k < 5; ++k) { Scene::Hide(idMark[k], true); Scene::Hide(idHole[k], true); }
 		for (int k = 2; k <= 5; ++k) Scene::Hide(idSew[k], true);
 		Render3D::Frame place;
