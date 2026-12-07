@@ -16,7 +16,7 @@ POOL = 250
 BOOK_BASE = 0x800
 PRESS_ID = 0xA00
 PROPS = [('HQ_InkRoller', 'HQ_InkRoller.nif'), ('HQ_Awl', 'HQ_Awl.nif'), ('HQ_Needle', 'HQ_Needle.nif'), ('HQ_PasteBrush', 'HQ_PasteBrush.nif')]
-VENDOR_ITEM_BOOK = 0x000937A5          # Skyrim.esm keyword: merchants that buy books
+VENDOR_ITEM_BOOK = 0x000937A2          # Skyrim.esm keyword VendorItemBook: merchants that buy books (937A5 is the spell tomes')
 DEFAULT_COVER = 'Clutter\\Books\\BasicBook01.nif'
 MASTER = 'Skyrim.esm'
 

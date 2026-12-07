@@ -27,7 +27,24 @@ namespace hq::pool
 				return false;
 			}
 		}
-		logger::info("book pool ready: {} forms", rules::kPoolSize);
+		// plain books, whatever the plugin says: the book merchants' keyword on them, never the spell tomes' (spell tome
+		// mods read a book with that keyword as teaching a spell, and crash on one that teaches none), no spell taught
+		RE::BGSKeyword *book = nullptr, *tome = nullptr;
+		for (auto* k : dh->GetFormArray<RE::BGSKeyword>()) {
+			if (!k || !k->GetFormEditorID()) continue;
+			const std::string_view id = k->GetFormEditorID();
+			if (id == "VendorItemBook") book = k;
+			else if (id == "VendorItemSpellTome") tome = k;
+		}
+		for (auto* f : g_forms) {
+			if (tome) f->RemoveKeyword(tome);
+			if (book && !f->HasKeyword(book)) f->AddKeyword(book);
+			f->data.flags.reset(RE::OBJ_BOOK::Flag::kTeachesSpell, RE::OBJ_BOOK::Flag::kAdvancesActorValue);
+			f->data.type = RE::OBJ_BOOK::Type::kBookTome;
+			f->data.teaches.actorValueToAdvance = RE::ActorValue::kNone;
+		}
+		logger::info("book pool ready: {} forms (merchants' book keyword {}, spell tome keyword {})", rules::kPoolSize,
+			book ? std::format("{:08X}", book->GetFormID()) : "not found", tome ? std::format("{:08X}", tome->GetFormID()) : "not found");
 		return true;
 	}
 
