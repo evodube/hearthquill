@@ -182,10 +182,9 @@ namespace hq::print
 		}
 		void SetType(int sheet) { if (!SetGlyphs(sheet)) PickGlyphs(); }
 
-		// a pixel canvas. The camera sees the forme's texture turned half round (u and v both reversed) and the pulled
-		// sheet's reversed in v only, so: the forme is cell c, r at u = c, v = ROWS - 1 - r, its letters flipped in v - on
-		// screen mirror writing, as type is, its lines from the right; the sheet is the same cells, its letters flipped in
-		// v - on screen it reads true, its lines from the left
+		// a pixel canvas. The camera sees both textures turned half round (u and v reversed), so: the forme is cell c, r at
+		// u = c, v = ROWS - 1 - r, its letters flipped in v - on screen mirror writing, as type is, its lines from the
+		// right; the sheet has cell c at u = COLS - 1 - c, its letters flipped in u and v - on screen it reads true
 		struct Canvas
 		{
 			int W, H; std::vector<std::uint8_t> px;
@@ -263,8 +262,8 @@ namespace hq::print
 					if (!InCell(c, r)) continue;
 					const float k = cov[r * COLS + c], v = std::min(1.f, k);
 					if (v < .03f) continue;
-					const float x0 = c * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
-					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, false, true, 22, 18, 16, .25f + .7f * v);
+					const float x0 = (COLS - 1 - c) * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
+					cv.Glyph(glyph[r * COLS + c], x0 + w * .14f, y0 + h * .1f, w * .72f, h * .8f, true, true, 22, 18, 16, .25f + .7f * v);
 					if (k > 2.6f) cv.Rect(x0 + w * .05f, y0 + h * .05f, w * .9f, h * .9f, 16, 12, 10, .55f);   // a blot
 				}
 			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
