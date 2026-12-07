@@ -1056,7 +1056,8 @@ namespace hq::print
 		void Finish()
 		{
 			double avg = 0; for (double s : g_scores) avg += s; avg /= 4;
-			const auto grade = rules::GradeOf(avg);
+			// smudged is the ink's fault: badly inked type smudges the copies whatever the rest averages
+			const auto grade = g_scores.size() > 0 && g_scores[0] < 40 ? rules::Grade::Smudged : rules::GradeOf(avg);
 			auto& st = GetState();
 			auto  j = nlohmann::json::parse(st.page.empty() ? "{}" : st.page, nullptr, false);
 			std::string result;
@@ -1071,7 +1072,7 @@ namespace hq::print
 				if (!merged) j["stock"].push_back({ { "book", g_book }, { "grade", gname }, { "n", g_copies } });
 				const long long value = rules::BookValue(rules::VisibleLength(b.value("text", "")), rules::LevelOf(j.value("xp", 0)), grade);
 				char hint[256];
-				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50. Each copy is worth %lldg.",
+				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg.",
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);
 				result = gname + ": " + std::to_string(g_copies) + (g_copies > 1 ? " copies" : " copy") + " of \"" + b.value("title", "") + "\"\n" + hint;
 				sync::FromPage(j.dump());
@@ -1572,7 +1573,7 @@ namespace hq::print
 			}
 			y += F->g15->FontSize + S(10) + S(12);
 			RichC(dl, F->g16, W * .5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
-				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 80 Fine \xC2\xB7 under 50 Smudged", false);
+				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 80 Fine \xC2\xB7 under 50 (or Ink under 40) Smudged", false);
 			y += F->g16->FontSize * 1.45f + S(14);
 			{
 				const char* names[4] = { "Inked", "Paper laid", "Pressed", "Bound" };
