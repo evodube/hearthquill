@@ -332,29 +332,6 @@ namespace hq::menu
 		}
 
 		// ---------------------------------------------------------------- library (preview: renderLib / renderDrafts / renderStock / sell)
-		void Sell(std::size_t i, int n)
-		{
-			auto& s2 = S["stock"][i];
-			const auto& b = S["lib"][s2.value("book", 0)];
-			const std::string title = b.value("title", "");
-			long long got = 0; int xp = 0; const int before = Level();
-			for (int k = 0; k < n; ++k) {
-				got += JsRound(static_cast<double>(BookValue(b, GradeFrom(s2.value("grade", "Good")))) * .5 * SaleFactorOf(title));
-				const int ever = S["everSold"].value(title, 0);
-				xp += ever ? 1 : 5;
-				S["everSold"][title] = ever + 1;
-				S["sold"][title] = S["sold"].value(title, 0) + 1;
-			}
-			S["gold"] = S.value("gold", 0) + got;
-			if (got > 0) Audio::Gold(true);
-			S["xp"] = S.value("xp", 0) + xp;
-			s2["n"] = s2.value("n", 0) - n;
-			if (s2.value("n", 0) <= 0) S["stock"].erase(i);
-			Save();
-			const int lv = Level();
-			Toast(lv > before ? "Sold " + std::to_string(n) + " for " + Num(got) + "g. You're now a " + kLevelName[lv] + ": your books are worth more."
-			                  : "Sold " + std::to_string(n) + " for " + Num(got) + "g (+" + std::to_string(xp) + " reputation)");
-		}
 
 		void TabSound()
 		{
@@ -468,9 +445,9 @@ namespace hq::menu
 				Toast("Deleted \"" + t + "\"");
 			}
 			if (S.value("press", false)) {
-				Heading("Printed copies");
-				ImGui::TextColored(DIM, "Merchants pay about half a book's value (vanilla barter at around Speech 50). Each title sells at full price for the first few copies a week, then less, so writing new books pays better than flooding one.");
-				if (S["stock"].empty()) ImGui::TextColored(DIM, "Nothing printed yet.");
+				Heading("Printed copies in your pack");
+				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one. Every sale earns reputation.");
+				if (S["stock"].empty()) ImGui::TextColored(DIM, "None in your pack.");
 				for (std::size_t i = 0; i < S["stock"].size(); ++i) {
 					const auto s2 = S["stock"][i];
 					const auto bi = static_cast<std::size_t>(s2.value("book", 0));
@@ -484,11 +461,10 @@ namespace hq::menu
 					ImGui::PushFont(overlay::GetFonts().head); ImGui::Text("%s", b.value("title", "").c_str()); ImGui::PopFont();
 					ImGui::SameLine(); ImGui::TextColored(g == "Fine" ? FINE : g == "Smudged" ? SMUDGED : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", g.c_str());
 					ImGui::SameLine();
-					ImGui::TextColored(DIM, " · value %sg · a merchant pays %sg%s", Num(v).c_str(), Num(each).c_str(),
+					ImGui::TextColored(DIM, " · worth %sg%s", Num(JsRound(static_cast<double>(v) * f)).c_str(),
 						f < 1 ? (" (market saturated, " + std::to_string(static_cast<int>(JsRound(f * 100))) + "%)").c_str() : "");
-					ImGui::SameLine(ImGui::GetContentRegionAvail().x - 230); ImGui::Text("x%d", s2.value("n", 0));
-					ImGui::SameLine(); if (Btn("Sell 1")) Sell(i, 1);
-					ImGui::SameLine(); if (Btn("Sell all")) Sell(i, s2.value("n", 0));
+					(void)each;
+					ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60); ImGui::Text("x%d", s2.value("n", 0));
 					ImGui::EndChild();
 					ImGui::PopID();
 				}

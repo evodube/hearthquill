@@ -13,6 +13,9 @@ namespace hq::pool
 	bool               Init();                                    // kDataLoaded
 	RE::TESObjectBOOK* Form(int slot);
 	const LibBook*     BookFor(const RE::TESObjectBOOK* form);    // null if not a bound pool book
+	// which book and grade a pool form is (false if none): a book's own form is its Good copies (and the original)
+	bool               Which(const RE::TESObjectBOOK* form, std::size_t& libIndex, rules::Grade& grade);
+	RE::TESObjectBOOK* GradeForm(std::size_t libIndex, rules::Grade grade);   // null if it has none yet
 	void               Apply(std::size_t libIndex);               // title, cover, value onto its form
 	void               ApplyAll();                                // after load / revert / a reputation level
 	const char*        CoverModel(std::uint8_t cover, std::uint8_t dye);

@@ -3,6 +3,7 @@
 #include "Serialization.h"
 #include "Overlay.h"
 #include "Audio.h"
+#include "Sync.h"
 #include <thread>
 #include "lab/Render3D.h"
 #include "lab/Scene.h"
@@ -58,6 +59,7 @@ namespace
 			Audio::LoadGold();        // Skyrim's own coin sounds, from its archive
 			std::thread([] { Audio::Ready(); }).detach();   // the sound bank loaded now, so the first sound is on time
 			RE::ScriptEventSourceHolder::GetSingleton()->AddEventSink(Activate::Get());
+			hq::sync::InstallSales();     // printed copies sold to merchants: reputation and the market week
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:

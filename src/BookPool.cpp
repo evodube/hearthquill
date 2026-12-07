@@ -33,13 +33,29 @@ namespace hq::pool
 
 	RE::TESObjectBOOK* Form(int slot) { return slot >= 0 && slot < rules::kPoolSize ? g_forms[slot] : nullptr; }
 
+	bool Which(const RE::TESObjectBOOK* form, std::size_t& libIndex, rules::Grade& grade)
+	{
+		if (!form) return false;
+		const auto& st = GetState();
+		for (std::size_t i = 0; i < st.slots.size() && i < st.lib.size(); ++i) {
+			if (Form(st.slots[i]) == form) { libIndex = i; grade = rules::Grade::Good; return true; }
+			if (st.lib[i].slotFine >= 0 && Form(st.lib[i].slotFine) == form) { libIndex = i; grade = rules::Grade::Fine; return true; }
+			if (st.lib[i].slotSmudged >= 0 && Form(st.lib[i].slotSmudged) == form) { libIndex = i; grade = rules::Grade::Smudged; return true; }
+		}
+		return false;
+	}
+
+	RE::TESObjectBOOK* GradeForm(std::size_t i, rules::Grade g)
+	{
+		const auto& st = GetState();
+		if (i >= st.slots.size() || i >= st.lib.size()) return nullptr;
+		return Form(g == rules::Grade::Fine ? st.lib[i].slotFine : g == rules::Grade::Smudged ? st.lib[i].slotSmudged : st.slots[i]);
+	}
+
 	const LibBook* BookFor(const RE::TESObjectBOOK* form)
 	{
-		if (!form) return nullptr;
-		const auto& st = GetState();
-		for (std::size_t i = 0; i < st.slots.size() && i < st.lib.size(); ++i)
-			if (Form(st.slots[i]) == form) return &st.lib[i];
-		return nullptr;
+		std::size_t i; rules::Grade g;
+		return Which(form, i, g) ? &GetState().lib[i] : nullptr;
 	}
 
 	const char* CoverModel(std::uint8_t cover, std::uint8_t dye)
@@ -58,9 +74,19 @@ namespace hq::pool
 		auto* f = Form(st.slots[i]);
 		if (!f) return;
 		const auto& b = st.lib[i];
-		f->fullName = b.title.c_str();
-		f->SetModel(CoverModel(b.cover, b.dye));
-		f->value = static_cast<std::int32_t>(rules::BookValue(rules::VisibleLength(b.text), rules::LevelOf(st.xp), rules::Grade::Good));
+		// worth its grade's value, less as the week's market for the title fills (merchants pay their share of it)
+		const int    level = rules::LevelOf(st.xp);
+		const auto   sold = st.sold.find(b.title);
+		const double sat = rules::SaleFactor(sold == st.sold.end() ? 0 : sold->second, level);
+		const auto   vis = rules::VisibleLength(b.text);
+		for (const auto g : { rules::Grade::Good, rules::Grade::Fine, rules::Grade::Smudged }) {
+			auto* form = GradeForm(i, g);
+			if (!form) continue;
+			const std::string name = g == rules::Grade::Good ? b.title : b.title + " (" + rules::GradeName(g) + ")";
+			form->fullName = name.c_str();
+			form->SetModel(CoverModel(b.cover, b.dye));
+			form->value = static_cast<std::int32_t>(std::max<long long>(1, rules::JsRound(static_cast<double>(rules::BookValue(vis, level, g)) * sat)));
+		}
 	}
 
 	void ApplyAll()

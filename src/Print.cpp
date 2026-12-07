@@ -1052,7 +1052,7 @@ namespace hq::print
 			for (auto* t : { &g_hideTex, &g_coverTex, &g_cleanTex }) if (*t) { (*t)->Release(); *t = nullptr; }
 		}
 
-		// finish(): the copies go to the printed stock, the materials are used up; the menu comes back with the result
+		// finish(): the copies go to the player's pack, the materials are used up; the menu comes back with the result
 		void Finish()
 		{
 			double avg = 0; for (double s : g_scores) avg += s; avg /= 4;
@@ -1067,15 +1067,14 @@ namespace hq::print
 				const auto nd = rules::NeedsFor(g_pages, g_copies);   // the materials for this run (the menu measured the pages)
 				const int take[5] = { nd.paper, nd.ink, nd.charcoal, nd.strips, nd.leather };
 				for (int i = 0; i < 5; ++i) j["inv"][rules::kItems[i].key] = j["inv"].value(rules::kItems[i].key, 0) - take[i];
-				bool merged = false;
-				for (auto& s : j["stock"]) if (s.value("book", -1) == g_book && s.value("grade", "") == gname) { s["n"] = s.value("n", 0) + g_copies; merged = true; }
-				if (!merged) j["stock"].push_back({ { "book", g_book }, { "grade", gname }, { "n", g_copies } });
 				const long long value = rules::BookValue(rules::VisibleLength(b.value("text", "")), rules::LevelOf(j.value("xp", 0)), grade);
-				char hint[256];
-				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg.",
+				char hint[384];
+				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);
 				result = gname + ": " + std::to_string(g_copies) + (g_copies > 1 ? " copies" : " copy") + " of \"" + b.value("title", "") + "\"\n" + hint;
 				sync::FromPage(j.dump());
+				// the copies: real books in the pack, for any merchant who buys books (on the game's thread)
+				SKSE::GetTaskInterface()->AddTask([book = g_book, gname, n = g_copies] { sync::GiveCopies(book, gname.c_str(), n); });
 				// the result card, over the scene (Hearthenchant's): the menu comes back when it's put away
 				std::lock_guard lk(g_hudMtx);
 				g_hud.result = true; g_hud.resTitle = b.value("title", ""); g_hud.resGrade = gname;

@@ -15,6 +15,7 @@ namespace hq
 	{
 		std::string   title, author, text;
 		std::uint8_t  cover = 0, dye = 0;
+		std::int16_t  slotFine = -1, slotSmudged = -1;   // pool slots of its Fine and Smudged copies (its own: the Good ones)
 	};
 
 	struct State
@@ -28,6 +29,7 @@ namespace hq
 		// derived, not saved
 		std::vector<LibBook>       lib;           // state.lib, parsed
 		std::int32_t               xp = 0;
+		std::map<std::string, int> sold;          // state.sold: copies sold this market week, by title
 		std::uint32_t              gen = 1;       // bumped when a save loads: the page boots again
 		int                        pageGold = 0;  // what the page was last told it has
 		std::map<std::string, int> pageInv;

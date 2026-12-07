@@ -7,13 +7,14 @@ namespace hq::game
 		RE::TESBoundObject* Esm(RE::FormID id) { return RE::TESForm::LookupByID<RE::TESBoundObject>(id); }   // Skyrim.esm: index 00
 		RE::TESBoundObject* GoldForm() { return Esm(0x0000000F); }
 		RE::PlayerCharacter* P() { return RE::PlayerCharacter::GetSingleton(); }
-		int CountOf(RE::TESBoundObject* o)
-		{
-			if (!o) return 0;
-			auto inv = P()->GetInventoryCounts([o](RE::TESBoundObject& x) { return &x == o; });
-			auto it = inv.find(o);
-			return it == inv.end() ? 0 : it->second;
-		}
+	}
+
+	int CountOf(RE::TESBoundObject* o)
+	{
+		if (!o || !P()) return 0;
+		auto inv = P()->GetInventoryCounts([o](RE::TESBoundObject& x) { return &x == o; });
+		auto it = inv.find(o);
+		return it == inv.end() ? 0 : it->second;
 	}
 
 	int   Gold() { return CountOf(GoldForm()); }

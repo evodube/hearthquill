@@ -10,5 +10,6 @@ namespace hq::game
 	void  GiveItem(RE::FormID skyrimEsmId, int n);
 	void  Give(RE::TESBoundObject* obj, int n);
 	void  TakeAll(RE::TESBoundObject* obj);           // every copy the player carries
+	int   CountOf(RE::TESBoundObject* obj);           // how many the player carries
 	float DaysPassed();
 }

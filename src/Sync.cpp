@@ -14,8 +14,37 @@ namespace hq::sync
 
 	namespace
 	{
+		rules::Grade GradeFromName(const std::string& g) { return g == "Fine" ? rules::Grade::Fine : g == "Smudged" ? rules::Grade::Smudged : rules::Grade::Good; }
+
+		// the form a book's copies of a grade are, given one if it has none yet (written on its lib entry in the page)
+		RE::TESObjectBOOK* EnsureGradeForm(State& st, json& page, std::size_t i, rules::Grade g)
+		{
+			if (auto* f = pool::GradeForm(i, g)) return f;
+			if (g == rules::Grade::Good || !page["lib"].is_array() || i >= page["lib"].size()) return nullptr;
+			const int slot = st.FreeSlot();
+			if (slot < 0) { logger::error("no pool slot left for a {} copy of book {}", rules::GradeName(g), i + 1); return nullptr; }
+			page["lib"][i][g == rules::Grade::Fine ? "slotFine" : "slotSmudged"] = slot;
+			st.page = page.dump();
+			st.Parse();
+			pool::Apply(i);
+			return pool::GradeForm(i, g);
+		}
+
 		json Live(State& st, json& page)
 		{
+			// the printed copies are books in the player's pack: older saves kept them in the menu - given over once
+			if (!page.value("stockInPack", false)) {
+				page["stockInPack"] = true;
+				if (page["stock"].is_array()) {
+					st.page = page.dump(); st.Parse();
+					for (auto& s2 : page["stock"]) {
+						const int bi = s2.value("book", -1), n = s2.value("n", 0);
+						if (bi < 0 || n <= 0) continue;
+						if (auto* f = EnsureGradeForm(st, page, static_cast<std::size_t>(bi), GradeFromName(s2.value("grade", "Good")))) game::Give(f, n);
+					}
+					logger::info("printed copies moved from the menu into the pack");
+				}
+			}
 			// the market week: the preview's "Wait a week" in game days
 			const float now = game::DaysPassed();
 			if (st.weekStart <= 0.f) st.weekStart = now;
@@ -29,6 +58,13 @@ namespace hq::sync
 			for (auto& it : kItems) live["inv"][it.key] = game::Count(it.formID);
 			live["press"] = st.pressOwned;
 			live["sold"] = page.value("sold", json::object());
+			// the copies in the pack, by book and grade (the menu lists them; merchants buy them)
+			live["stock"] = json::array();
+			for (std::size_t i = 0; i < st.lib.size(); ++i)
+				for (const auto g : { rules::Grade::Fine, rules::Grade::Good, rules::Grade::Smudged })
+					if (auto* f = pool::GradeForm(i, g))
+						if (const int n = game::CountOf(f); n > 0) live["stock"].push_back({ { "book", i }, { "grade", rules::GradeName(g) }, { "n", n } });
+			live["stockInPack"] = true;
 			st.pageGold = live["gold"].get<int>();
 			st.pageInv.clear();
 			for (auto& it : kItems) st.pageInv[it.key] = live["inv"][it.key].get<int>();
@@ -55,6 +91,8 @@ namespace hq::sync
 		}
 		page.update(Live(st, page));
 		st.page = page.dump();
+		st.Parse();
+		pool::ApplyAll();   // the books' values as they stand now (a new market week, a level)
 		return st.page;
 	}
 
@@ -105,6 +143,9 @@ namespace hq::sync
 				if (k < 0 || k >= static_cast<int>(st.slots.size())) continue;
 				const int slot = st.slots[k];
 				if (slot >= 0) { game::TakeAll(pool::Form(slot)); ret.push_back(slot); logger::info("deleted the book in slot {}", slot + 1); }
+				if (k < static_cast<int>(st.lib.size()))   // its Fine and Smudged copies too
+					for (auto s : { st.lib[k].slotFine, st.lib[k].slotSmudged })
+						if (s >= 0) { game::TakeAll(pool::Form(s)); ret.push_back(s); }
 				st.slots.erase(st.slots.begin() + k);
 			}
 			j.erase("libDeleted");
@@ -122,5 +163,61 @@ namespace hq::sync
 			logger::info("bound \"{}\" into slot {}", st.lib[i].title, slot + 1);
 		}
 		if (LevelOf(st.xp) != levelBefore) pool::ApplyAll();   // books are worth more now
+	}
+
+	void GiveCopies(int libIndex, const char* grade, int n)
+	{
+		auto& st = GetState();
+		json page = json::parse(st.page.empty() ? "{}" : st.page, nullptr, false);
+		if (page.is_discarded() || libIndex < 0 || n <= 0) return;
+		st.Parse();
+		if (auto* f = EnsureGradeForm(st, page, static_cast<std::size_t>(libIndex), GradeFromName(grade))) {
+			pool::Apply(static_cast<std::size_t>(libIndex));
+			game::Give(f, n);
+			logger::info("{} {} cop{} of book {} to the pack", n, grade, n == 1 ? "y" : "ies", libIndex + 1);
+		}
+	}
+
+	namespace
+	{
+		// a printed copy leaving the pack while bartering is a copy sold: reputation for it (5 the first time a title
+		// sells, 1 after) and the week's count for its title, which lowers what the next copies fetch
+		struct Sales : RE::BSTEventSink<RE::TESContainerChangedEvent>
+		{
+			RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
+			{
+				if (!e || e->oldContainer != 0x14 || e->newContainer == 0 || e->newContainer == 0x14 || e->itemCount <= 0) return RE::BSEventNotifyControl::kContinue;
+				auto* ui = RE::UI::GetSingleton();
+				if (!ui || !ui->IsMenuOpen(RE::BarterMenu::MENU_NAME)) return RE::BSEventNotifyControl::kContinue;
+				auto* book = RE::TESForm::LookupByID<RE::TESObjectBOOK>(e->baseObj);
+				std::size_t i; rules::Grade g;
+				if (!book || !pool::Which(book, i, g)) return RE::BSEventNotifyControl::kContinue;
+				auto& st = GetState();
+				json page = json::parse(st.page.empty() ? "{}" : st.page, nullptr, false);
+				if (page.is_discarded() || i >= st.lib.size()) return RE::BSEventNotifyControl::kContinue;
+				const std::string title = st.lib[i].title;
+				const int before = rules::LevelOf(page.value("xp", 0));
+				int xp = 0;
+				for (int k = 0; k < e->itemCount; ++k) {
+					const int ever = page["everSold"].is_object() ? page["everSold"].value(title, 0) : 0;
+					xp += ever ? 1 : 5;
+					page["everSold"][title] = ever + 1;
+					page["sold"][title] = (page["sold"].is_object() ? page["sold"].value(title, 0) : 0) + 1;
+				}
+				page["xp"] = page.value("xp", 0) + xp;
+				st.page = page.dump();
+				st.Parse();
+				if (rules::LevelOf(st.xp) != before) pool::ApplyAll();   // a reputation level: every book worth more
+				else pool::Apply(i);                                       // this title: a little less, the market filling
+				logger::info("sold {} {} cop{} of \"{}\" (+{} reputation)", e->itemCount, rules::GradeName(g), e->itemCount == 1 ? "y" : "ies", title, xp);
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+	}
+
+	void InstallSales()
+	{
+		static Sales s;
+		if (auto* h = RE::ScriptEventSourceHolder::GetSingleton()) h->AddEventSink<RE::TESContainerChangedEvent>(&s);
 	}
 }

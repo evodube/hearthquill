@@ -9,4 +9,8 @@ namespace hq::sync
 	std::string ForPage();                    // the save's state for hqBoot, with real gold, materials, press and market week
 	std::string Refresh();                    // the same parts only, for hqRefresh when the menu opens again
 	void        FromPage(std::string_view json);
+	// printed copies to the player's pack, as real books: the Good ones the book's own form, Fine and Smudged a form each
+	// (given one the first time), named and valued by grade. Game thread.
+	void        GiveCopies(int libIndex, const char* grade, int n);
+	void        InstallSales();               // copies sold to merchants: counted for reputation and the market week
 }
