@@ -182,10 +182,10 @@ namespace hq::print
 		}
 		void SetType(int sheet) { if (!SetGlyphs(sheet)) PickGlyphs(); }
 
-		// a pixel canvas, laid out as the camera sees the bed: u left to right, v from the near edge (the bottom of the view)
-		// up. The forme is mirror writing, every sort the same way: cell c, r at u = COLS - 1 - c (its lines from the
-		// right), v = ROWS - 1 - r (the first line at the top), each letter upright and reversed; the sheet reads true:
-		// cell c, r at u = c, v = ROWS - 1 - r
+		// a pixel canvas. The camera sees the forme's texture turned half round (u and v both reversed) and the pulled
+		// sheet's reversed in v only, so: the forme is cell c, r at u = c, v = ROWS - 1 - r, its letters flipped in v - on
+		// screen mirror writing, as type is, its lines from the right; the sheet is the same cells, its letters flipped in
+		// v - on screen it reads true, its lines from the left
 		struct Canvas
 		{
 			int W, H; std::vector<std::uint8_t> px;
@@ -223,7 +223,7 @@ namespace hq::print
 				for (int c = 0; c < COLS; ++c) {
 					if (!InCell(c, r)) continue;
 					const float k = clean ? 0 : cov[r * COLS + c], v = std::min(1.f, k);
-					const float x0 = (COLS - 1 - c) * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
+					const float x0 = c * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
 					const float gx = x0 + w * .14f, gy = y0 + h * .1f, gw = w * .72f, gh = h * .8f;
 					const char  ch = glyph[r * COLS + c];
 					// the sort's shoulder, dull and below the face: the roller never touches it
@@ -231,11 +231,11 @@ namespace hq::print
 					// the letter stands up from it: lit on one side, its shadow on the other (as the camera sees it, light
 					// from the upper left), then its face, bright lead, black as it's inked. Reversed, as type is (the camera
 					// sees the texture upside down: flipped in v as well, it stands upright)
-					cv.Glyph(ch, gx + 1.5f * S, gy - 1.5f * S, gw, gh, true, true, 30, 27, 24, .8f);
-					cv.Glyph(ch, gx - .8f * S, gy + .8f * S, gw, gh, true, true, 214, 206, 192, .7f);
-					cv.Glyph(ch, gx, gy, gw, gh, true, true,
+					cv.Glyph(ch, gx + 1.5f * S, gy - 1.5f * S, gw, gh, false, true, 30, 27, 24, .8f);
+					cv.Glyph(ch, gx - .8f * S, gy + .8f * S, gw, gh, false, true, 214, 206, 192, .7f);
+					cv.Glyph(ch, gx, gy, gw, gh, false, true,
 						(int)std::round(168 - 156 * v), (int)std::round(160 - 150 * v), (int)std::round(148 - 138 * v), 1);
-					if (k > 2.6f) cv.Glyph(ch, gx - .6f * S, gy - .6f * S, gw * 1.06f, gh * 1.06f, true, true, 6, 4, 3, .9f);   // over-inked: it spreads
+					if (k > 2.6f) cv.Glyph(ch, gx - .6f * S, gy - .6f * S, gw * 1.06f, gh * 1.06f, false, true, 6, 4, 3, .9f);   // over-inked: it spreads
 				}
 			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
 				if (g_formeTex) g_oldTex.push_back({ 4, g_formeTex });
@@ -334,7 +334,7 @@ namespace hq::print
 					const double czp = 15 - (r + .5) * 30 / ROWS;   // (the first line the far one: art/build.py's Forme)
 					for (int c = 0; c < COLS; ++c) {
 						if (!InCell(c, r)) continue;
-						const double cxp = fx0 + 22 - (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;   // (lines from the right)
+						const double cxp = fx0 - 22 + (c + .5) * 44 / COLS, rx = cxp - x, rz = czp - z;   // (cell c at u = c: art/build.py's Forme)
 						if (std::abs(rx * dvX + rz * dvZ) <= .6 && std::abs(rx * axX + rz * axZ) < HL) cov[r * COLS + c] += (float)(d * .283);
 					}
 				}
@@ -493,7 +493,7 @@ namespace hq::print
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
 			bool sewing = false, sewShown = false, sewPulled = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
-			double shX = 0, shZ = 0, shA = 0, shWant = 0; int shSign = 1;
+			double shX = 0, shZ = 0, shA = 0, shWant = 0, biteT = -9; int shSign = 1;
 			std::vector<char> glue; double brX = 0, brZ = 0;
 			double bkX = 0, bkY = 0, bkZ = 0, dragDx = 0, dragDz = 0, homeX = 0, homeY = 0, homeZ = 0;
 			double fold = 0, foldBase = 0, foldDragX = 0, pT = 0; bool coverShown = false, sent = false, coverClean = false;
@@ -696,7 +696,11 @@ namespace hq::print
 			// a bite of the blades every so far along the cut
 			static double s_snip = 0;
 			s_snip += Ln;
-			if (s_snip > 1.8) { s_snip = 0; Audio::Take("snip_", .7f, .08f); }
+			if (s_snip > 2.4) {   // a blade's length: the shears close (lower than the recording's paper scissors: heavy shears in hide)
+				s_snip = 0; bd.biteT = g_t;
+				const int n = std::max(1, Audio::Count("snip_"));
+				Audio::Play({ "snip_" + std::to_string(std::rand() % n), .8f, .84f + (std::rand() % 100) / 100.f * .1f });
+			}
 			// the blades point along the chalk line (its edge at the nearest point), the way the cut is going
 			{
 				const bool alongX = std::abs(std::abs(qz) - OZ) < 1e-6 && std::abs(qx) < OX - .4;
@@ -888,8 +892,10 @@ namespace hq::print
 				}
 				const double lift = bd.drag ? 1.7 : 4;
 				const double dx = std::cos(bd.shA), dz = std::sin(bd.shA);   // the blades' way, on the board (three's x, z)
-				const V at = L(bd.shX - dx * 2.2, Y0 + lift, bd.shZ - dz * 2.2);
-				Scene::Place(idShears, at, RotZL(-bd.shA) * RotYL(.18) * RotX(1.35), .32f);
+				// each snip a bite: the shears push in and dip as the blades close, and ease back
+				const double bt = (g_t - bd.biteT) / .16, bite = bt >= 0 && bt < 1 ? std::sin(bt * PI) : 0;
+				const V at = L(bd.shX - dx * (2.2 - bite * .8), Y0 + lift - bite * .3, bd.shZ - dz * (2.2 - bite * .8));
+				Scene::Place(idShears, at, RotZL(-bd.shA) * RotYL(.18 + bite * .14) * RotX(1.35), .32f);
 			} else if (ph == "glue") {
 				if (pressed) { bd.drag = true; g_lastPX = 1e9; }
 				if (released) { bd.drag = false; g_lastPX = 1e9; }
@@ -898,8 +904,10 @@ namespace hq::print
 					static double s_px = hx, s_pz = hz, s_v = 0;
 					const double sp = dt > 0 ? std::hypot(hx - s_px, hz - s_pz) / dt : 0;
 					s_px = hx; s_pz = hz;
-					s_v += ((bd.drag && down ? std::min(1.0, sp / 25.0) : 0.0) - s_v) * std::min(1.0, dt * 10);
-					Audio::SetLoop("loop_glue", static_cast<float>(s_v) * .9f);
+					const double want = bd.drag && down ? std::min(1.0, sp / 22.0) : 0.0;
+					s_v += (want - s_v) * std::min(1.0, dt * (want > s_v ? 18 : 12));   // in with the stroke, out as it stops
+					// slow strokes a deep, thick drag; quick ones lighter and wetter
+					Audio::SetLoop("loop_glue", static_cast<float>(std::sqrt(s_v)) * .8f, static_cast<float>(.72 + .3 * s_v));
 				}
 				bd.brX = hx; bd.brZ = hz;
 				Scene::Place(idBrush, L(hx, bd.drag ? Y0 + .25 : Y0 + 4, hz), {});
@@ -1146,7 +1154,8 @@ namespace hq::print
 		if (book < 0 || book >= (int)st.lib.size()) return;
 		g_book = book; g_copies = std::max(1, copies); g_pages = std::max(1, pages);
 		ReadWords(st.lib[book].title, st.lib[book].text);
-		g_scores.clear(); g_timers.clear(); g_tweens.clear(); g_t = 0; g_sheet = 0; g_paperSum = g_pullSum = 0;
+		g_scores.clear(); g_timers.clear(); g_tweens.clear(); g_t = 0; g_formeDrawn = -1;   // (the run's clock starts again: so does the ink's redraw)
+		 g_sheet = 0; g_paperSum = g_pullSum = 0;
 		g_resultUp = false; g_confirm = false; g_finishClicked = false; g_doneClicked = false;
 		{ std::lock_guard lk(g_hudMtx); g_hud = Hud{}; }
 		bedTarget = carX = tympanA = frisketA = pullP = drumA = 0; sheetShown = sheetPrinted = false;
