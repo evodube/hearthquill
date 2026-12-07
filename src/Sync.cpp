@@ -251,6 +251,10 @@ namespace hq::sync
 			double rep = n * rules::Renown(b.effChars, g);
 			if (firstRead == 0) rep += 5 * rules::Craft(rules::VisibleText(b.text));   // a new title talked about
 			page["everRead"][b.title] = firstRead + n;
+			// a title brings at most kTitleRep in all: once everyone who'd read it has, more copies are just sales
+			const double had = page["titleRep"].is_object() ? page["titleRep"].value(b.title, 0.0) : 0.0;
+			rep = std::clamp(rules::kTitleRep - had, 0.0, rep);
+			page["titleRep"][b.title] = had + rep;
 			gained += rep;
 			auto& t = told[b.title]; t.first += n; if (t.second.empty()) t.second = r.value("where", "");
 		}

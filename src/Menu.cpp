@@ -445,6 +445,8 @@ namespace hq::menu
 				{
 					const double c = rules::Craft(Vis(b.value("text", "")).vis);
 					ImGui::TextColored(c >= .5 ? DIM : SMUDGED, "Craft: %s", rules::CraftName(c));
+					const double got = S["titleRep"].is_object() ? S["titleRep"].value(b.value("title", ""), 0.0) : 0.0;
+					ImGui::TextColored(got >= kTitleRep ? GOLD : DIM, "Reputation: %d / %d%s", static_cast<int>(got), static_cast<int>(kTitleRep), got >= kTitleRep ? " (all it can bring)" : "");
 					if (ImGui::IsItemHovered()) ImGui::SetTooltip("What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing.");
 				}
 				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; Audio::Play({ "bookopen_0", .55f, 1.f }); }
@@ -481,7 +483,7 @@ namespace hq::menu
 			}
 			if (S.value("press", false)) {
 				Heading("Printed copies in your pack");
-				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one.");
+				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones, and at most 25 from any one title. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one.");
 				{
 					int waiting = 0;
 					if (S["readers"].is_array()) for (auto& r : S["readers"]) waiting += r.value("n", 0);

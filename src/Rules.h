@@ -55,6 +55,7 @@ namespace hq::rules
 	bool   WordsReady();
 	// the characters a book is priced and read by: its effort, as writing (Craft)
 	double EffortChars(std::string_view visibleText, const Effort& e);
+	inline constexpr double kTitleRep = 25;   // the most reputation one title can bring: write new books, not 100 copies of one
 	inline const char* CraftName(double c) { return c >= .8 ? "Fine" : c >= .5 ? "Fair" : c >= .2 ? "Thin" : "Gibberish"; }
 	// reputation a reader brings, by the book's effort and the copy's grade: about 2 for a solid 2,500-character story
 	inline double Renown(double effortChars, Grade g)
