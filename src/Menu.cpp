@@ -16,6 +16,7 @@
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <cfloat>
 #include <regex>
 
 namespace hq::menu
@@ -163,6 +164,50 @@ namespace hq::menu
 			ImGui::PopFont();
 		}
 
+		// ---------------------------------------------------------------- the layout's pieces: every tab is built of these,
+		// so the spacing is one spacing everywhere
+		constexpr float kPad = 24, kGap = 16, kSection = 26;   // inside a panel; between things side by side; above a section
+		ImU32 Col(const ImVec4& c, float a = 1) { return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * a)); }
+		// a framed panel: its padding, and its text wrapping at its edge (nothing runs off it)
+		void Panel(const char* id, ImVec2 size, bool scroll = false)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { kPad, kPad - 4 });
+			ImGui::BeginChild(id, size, true, scroll ? 0 : (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse));
+			ImGui::PopStyleVar();
+			ImGui::PushTextWrapPos(0);
+		}
+		void EndPanel() { ImGui::PopTextWrapPos(); ImGui::EndChild(); }
+		// a section's title: Cinzel, a fine rule under it, and room after
+		void Section(const char* t, const char* right = nullptr, bool first = false)
+		{
+			if (!first) ImGui::Dummy({ 0, kSection - ImGui::GetStyle().ItemSpacing.y });
+			const float y = ImGui::GetCursorPosY();
+			Heading(t);
+			if (right) {
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(right).x);
+				ImGui::SetCursorPosY(y + 4);
+				ImGui::TextColored(DIM, "%s", right);
+			}
+			const ImVec2 p = ImGui::GetCursorScreenPos();
+			ImGui::GetWindowDrawList()->AddLine({ p.x, p.y - 3 }, { p.x + ImGui::GetContentRegionAvail().x, p.y - 3 }, Col(GOLD, .28f));
+			ImGui::Dummy({ 0, 6 });
+		}
+		void Note(const char* t, const ImVec4& c = DIM) { ImGui::PushStyleColor(ImGuiCol_Text, c); ImGui::TextWrapped("%s", t); ImGui::PopStyleColor(); }
+		// a label and its value on one line, the values in a column
+		void Row(const char* k, const std::string& v, float col = 140)
+		{
+			ImGui::TextColored(DIM, "%s", k);
+			ImGui::SameLine(col);
+			ImGui::TextWrapped("%s", v.c_str());
+		}
+		// a button's width (upper case, as Btn draws it), to lay buttons from the right
+		float BtnW(const char* label)
+		{
+			std::string up = label;
+			for (auto& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+			return ImGui::CalcTextSize(up.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
+		}
+
 		// ---------------------------------------------------------------- the desk (preview: loadDesk / saveDraft / leaveCurrent)
 		json* CurDraft()
 		{
@@ -205,23 +250,38 @@ namespace hq::menu
 		void TabDesk()
 		{
 			std::string title = S.value("title", ""), author = S.value("author", "");
-			ImGui::BeginChild("desk", { 0, 0 }, true);
-			ImGui::SetNextItemWidth(420);
-			if (InputStr("Title", title)) {   // titles are at most 25 characters (counted as letters, not bytes)
+			Panel("desk", { 0, 0 });
+			// the title and author, and the meter at the right: characters of the 40,000 a book can hold, and words
+			ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "Title"); ImGui::SameLine();
+			ImGui::SetNextItemWidth(380);
+			if (InputStr("##title", title)) {   // titles are at most 25 characters (counted as letters, not bytes)
 				std::size_t i = 0, n = 0;
 				while (i < title.size() && n < kMaxTitle) { i += (static_cast<unsigned char>(title[i]) & 0xC0) == 0xC0 ? ((static_cast<unsigned char>(title[i]) & 0xF0) == 0xF0 ? 4 : (static_cast<unsigned char>(title[i]) & 0xE0) == 0xE0 ? 3 : 2) : 1; ++n; }
 				title.resize(std::min(i, title.size()));
 				S["title"] = title;
 			}
-			ImGui::SameLine(0, 30);
-			ImGui::SetNextItemWidth(300); if (InputStr("Author", author)) S["author"] = author;
-			// the meter: characters of the 40,000 a book can hold, and words
-			const auto& vi = Vis(S.value("text", ""));
-			const std::string& vis = vi.vis;
-			const std::size_t words = vi.words;
-			ImGui::TextColored(vis.size() >= kMaxChars ? SMUDGED : DIM, "%s / %s characters  ·  %s words", Num(static_cast<long long>(vis.size())).c_str(), Num(kMaxChars).c_str(), Num(static_cast<long long>(words)).c_str());
+			ImGui::SameLine(0, 28);
+			ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "Author"); ImGui::SameLine();
+			ImGui::SetNextItemWidth(260); if (InputStr("##author", author)) S["author"] = author;
+			{
+				const auto& vi = Vis(S.value("text", ""));
+				char meter[96];
+				std::snprintf(meter, sizeof meter, "%s / %s characters  \xC2\xB7  %s words", Num(static_cast<long long>(vi.vis.size())).c_str(), Num(kMaxChars).c_str(), Num(static_cast<long long>(vi.words)).c_str());
+				ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(meter).x);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextColored(vi.vis.size() >= kMaxChars ? SMUDGED : DIM, "%s", meter);
+			}
+			ImGui::Dummy({ 0, 4 });
+			// the manuscript: a page of a readable width, in the middle
+			const float avail = ImGui::GetContentRegionAvail().x, pw = std::min(avail, 1040.f);
+			const float edH = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - 18;
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - pw) / 2);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+			ImGui::BeginChild("page", { pw, edH }, false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			ImGui::PopStyleVar();
 			g_ed.Load(S.value("text", ""));
-			if (g_ed.Draw("manuscript", ImGui::GetContentRegionAvail().y - 56, EdFonts(), kMaxChars)) S["text"] = g_ed.Text();
+			if (g_ed.Draw("manuscript", edH, EdFonts(), kMaxChars)) S["text"] = g_ed.Text();
+			ImGui::EndChild();
 			// the book's effort: what was typed and pasted, and the time spent writing (while keys were going)
 			if (!S["eff"].is_object()) S["eff"] = FreshEffort(S.value("text", ""));
 			if (g_ed.typed > 0 || g_ed.pasted > 0) {
@@ -231,14 +291,17 @@ namespace hq::menu
 			}
 			if (g_ed.lastKey >= 0 && ImGui::GetTime() - g_ed.lastKey < 5) S["eff"]["secs"] = S["eff"].value("secs", 0.0) + ImGui::GetIO().DeltaTime;
 			if (g_ed.saveRequested) { g_ed.saveRequested = false; if (!SaveDraft(false)) Toast("Nothing to save yet."); }
+			// the actions: keeping it at the left, going on with it at the right
+			ImGui::Dummy({ 0, 4 });
 			if (Btn("Save book")) { if (!SaveDraft(false)) Toast("Nothing to save yet."); }
 			ImGui::SameLine();
 			if (Btn("New book")) { LeaveCurrent(); LoadDesk("", S.value("author", "Dragonborn"), "", json(nullptr)); Save(); }
-			ImGui::SameLine();
+			const float sp = ImGui::GetStyle().ItemSpacing.x;
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - BtnW("Preview") - sp - BtnW("Bind cover"));
 			if (Btn("Preview")) g_tab = "prev";
 			ImGui::SameLine();
 			if (Btn("Bind cover", true)) g_tab = "bind";
-			ImGui::EndChild();
+			EndPanel();
 		}
 
 		// the preview's Preview tab: the desk's book as it reads in game
@@ -246,10 +309,14 @@ namespace hq::menu
 		{
 			const std::string t = S.value("title", ""), a = S.value("author", "");
 			reader::Set(g_prev, t.empty() ? "Untitled" : t, a.empty() ? "Anonymous" : a, S.value("text", ""), BookFonts());
-			ImGui::BeginChild("prev", { 0, 0 }, false);
-			ImGui::Spacing();
+			Panel("prev", { 0, 0 });
+			{   // the spread and its pager, in the middle of the panel
+				const float w = ImGui::GetContentRegionAvail().x, sc = std::min(1.25f, (w - 8) / (book::kPageW * 2));
+				const float h = book::kPageH * sc + 16 + ImGui::GetFrameHeight();
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(6.f, (ImGui::GetContentRegionAvail().y - h) / 2));
+			}
 			reader::Draw(g_prev, ImGui::GetContentRegionAvail().x, BookFonts(), !g_reading);
-			ImGui::EndChild();
+			EndPanel();
 		}
 
 		// Read: a bound book in the reader, over the menu (openBook)
@@ -285,61 +352,82 @@ namespace hq::menu
 		{
 			int cover = std::clamp(S.value("cover", 0), 0, 8), dye = std::clamp(S.value("dye", 0), 0, 5);
 			auto pick = [&] { S["cover"] = cover; S["dye"] = dye; Save(); };
-			const float L = std::min(560.f, ImGui::GetContentRegionAvail().x * .55f);
-			ImGui::BeginChild("bindL", { L, 0 }, true);
-			const float ih = std::min(ImGui::GetContentRegionAvail().y - 200, L * 1.25f);
-			ImGui::SetCursorPosX((L - ih * .8f) / 2);
+			const float L = std::min(600.f, ImGui::GetContentRegionAvail().x * .42f);
+			Panel("bindL", { L, 0 });
+			const float inner = ImGui::GetContentRegionAvail().x;
+			// the cover, large, in the middle; under it its name between the arrows, then its colours, then all nine
+			const float ih = std::min(ImGui::GetContentRegionAvail().y - 230, inner * 1.1f);
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (inner - ih * .8f) / 2);
 			CoverImage(cover, dye, { ih * .8f, ih }, true);
-			if (ImGui::Button("<", { 44, 44 })) { cover = (cover + 8) % 9; pick(); }
-			ImGui::SameLine();
-			ImGui::PushFont(overlay::GetFonts().head);
-			ImGui::Text("%s", COVERS[cover].name);
-			ImGui::PopFont();
-			ImGui::SameLine(L - 70);
-			if (ImGui::Button(">", { 44, 44 })) { cover = (cover + 1) % 9; pick(); }
-			ImGui::TextColored(DIM, "Cover %d of 9 · %s", cover + 1, DYES[dye].name);
-			ImGui::Text("Colour");
-			for (int k = 0; k < 6; ++k) {
+			ImGui::Dummy({ 0, 4 });
+			const float fh = ImGui::GetFrameHeight();
+			if (ImGui::Button("<", { fh, fh })) { cover = (cover + 8) % 9; pick(); }
+			{
 				ImGui::SameLine();
-				const auto& D = DYES[k];
-				const ImVec4 c = D.r < 0 ? ImVec4(.42f, .29f, .16f, 1) : ImVec4(std::min(1.f, D.r * 1.6f), std::min(1.f, D.g * 1.6f), std::min(1.f, D.b * 1.6f), 1);
-				ImGui::PushID(k);
-				if (ImGui::ColorButton(D.name, c, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder, { 30, 30 })) { dye = k; pick(); }
-				if (k == dye) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin() - ImVec2(3, 3), ImGui::GetItemRectMax() + ImVec2(3, 3), ImGui::GetColorU32(GOLD), 0, 0, 2);
-				ImGui::PopID();
+				ImGui::PushFont(overlay::GetFonts().head);
+				const float nw = ImGui::CalcTextSize(COVERS[cover].name).x;
+				ImGui::SetCursorPosX(ImGui::GetCursorStartPos().x + (inner - nw) / 2);
+				ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(COVERS[cover].name);
+				ImGui::PopFont();
 			}
-			for (int k = 0; k < 9; ++k) {
-				if (k) ImGui::SameLine();
-				ImGui::PushID(100 + k);
-				const ImVec2 p = ImGui::GetCursorScreenPos();
-				if (ImGui::InvisibleButton("c", { 48, 60 })) { cover = k; pick(); }
-				ImGui::SetCursorScreenPos(p);
-				CoverImage(k, dye, { 48, 60 }, false);
-				if (k == cover) ImGui::GetWindowDrawList()->AddRect(p - ImVec2(2, 2), p + ImVec2(50, 62), ImGui::GetColorU32(GOLD), 0, 0, 2);
-				ImGui::PopID();
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - fh);
+			if (ImGui::Button(">", { fh, fh })) { cover = (cover + 1) % 9; pick(); }
+			{
+				char sub[64]; std::snprintf(sub, sizeof sub, "Cover %d of 9  \xC2\xB7  %s", cover + 1, DYES[dye].name);
+				ImGui::SetCursorPosX(ImGui::GetCursorStartPos().x + (inner - ImGui::CalcTextSize(sub).x) / 2);
+				ImGui::TextColored(DIM, "%s", sub);
 			}
-			ImGui::EndChild();
-			ImGui::SameLine();
-			ImGui::BeginChild("bindR", { 0, 0 }, true);
-			Heading("Bind your book");
+			ImGui::Dummy({ 0, 6 });
+			{   // the colours, centred
+				constexpr float sw = 30, gap = 12;
+				ImGui::SetCursorPosX(ImGui::GetCursorStartPos().x + (inner - (6 * sw + 5 * gap)) / 2);
+				for (int k = 0; k < 6; ++k) {
+					if (k) ImGui::SameLine(0, gap);
+					const auto& D = DYES[k];
+					const ImVec4 c = D.r < 0 ? ImVec4(.42f, .29f, .16f, 1) : ImVec4(std::min(1.f, D.r * 1.6f), std::min(1.f, D.g * 1.6f), std::min(1.f, D.b * 1.6f), 1);
+					ImGui::PushID(k);
+					if (ImGui::ColorButton(D.name, c, ImGuiColorEditFlags_NoBorder, { sw, sw })) { dye = k; pick(); }
+					if (k == dye) ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin() - ImVec2(4, 4), ImGui::GetItemRectMax() + ImVec2(4, 4), Col(GOLD), 0, 0, 2);
+					ImGui::PopID();
+				}
+			}
+			ImGui::Dummy({ 0, 8 });
+			{   // the nine covers, spread across
+				const float tw = 44, th = 55, gap = std::max(6.f, (inner - 9 * tw) / 8);
+				for (int k = 0; k < 9; ++k) {
+					if (k) ImGui::SameLine(0, gap);
+					ImGui::PushID(100 + k);
+					const ImVec2 p = ImGui::GetCursorScreenPos();
+					if (ImGui::InvisibleButton("c", { tw, th })) { cover = k; pick(); }
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", COVERS[k].name);
+					ImGui::SetCursorScreenPos(p);
+					CoverImage(k, dye, { tw, th }, false);
+					if (k == cover) ImGui::GetWindowDrawList()->AddRect(p - ImVec2(3, 3), p + ImVec2(tw + 3, th + 3), Col(GOLD), 0, 0, 2);
+					ImGui::PopID();
+				}
+			}
+			EndPanel();
+			ImGui::SameLine(0, kGap);
+			Panel("bindR", { 0, 0 });
+			Section("Bind your book", nullptr, true);
 			const std::string title = S.value("title", ""), author = S.value("author", ""), text = S.value("text", "");
 			const json        cur{ { "title", title }, { "author", author }, { "text", text } };
-			auto row = [](const char* k, const std::string& v) { ImGui::TextColored(DIM, "%s", k); ImGui::SameLine(130); ImGui::TextWrapped("%s", v.c_str()); };
-			row("Title", title.empty() ? "Untitled" : title);
-			row("Author", author.empty() ? "Anonymous" : author);
-			row("Length", Num(static_cast<long long>(Vis(text).vis.size())) + " characters, " + std::to_string(PagesOf(cur)) + " pages");
+			Row("Title", title.empty() ? "Untitled" : title);
+			Row("Author", author.empty() ? "Anonymous" : author);
+			Row("Length", Num(static_cast<long long>(Vis(text).vis.size())) + " characters, " + std::to_string(PagesOf(cur)) + " pages");
 			{
 				const double c = rules::Craft(Vis(text).vis);
 				json eff = S["eff"].is_object() ? S["eff"] : FreshEffort(text);
 				const json probe{ { "text", text }, { "eff", eff } };
-				row("Craft", std::string(rules::CraftName(c)) + ": " + Num(rules::JsRound(EffChars(probe))) + " of its characters count toward its worth and its readers");
+				Row("Craft", std::string(rules::CraftName(c)) + ": " + Num(rules::JsRound(EffChars(probe))) + " of its characters count toward its worth and its readers");
 			}
-			row("Cover", COVERS[cover].name);
-			row("Colour", DYES[dye].name);
-			row("Game mesh", pool::CoverModel(static_cast<std::uint8_t>(cover), static_cast<std::uint8_t>(dye)));
-			ImGui::TextColored(DIM, "Once it's bound, the cover is locked, so every copy you print looks the same.");
+			Row("Cover", std::string(COVERS[cover].name) + ", " + DYES[dye].name);
+			Row("Game mesh", pool::CoverModel(static_cast<std::uint8_t>(cover), static_cast<std::uint8_t>(dye)));
+			ImGui::Dummy({ 0, 6 });
+			Note("Once it's bound, the cover is locked, so every copy you print looks the same. There are 9 vanilla covers, each in its own colour or one of 5 recolours.");
+			ImGui::Dummy({ 0, 6 });
 			const bool full = S["lib"].size() >= static_cast<std::size_t>(kPoolSize), empty = IsEmpty();
-			if (Btn("Bind book", false, !full && !empty)) {
+			if (Btn("Bind book", true, !full && !empty)) {
 				S["lib"].push_back({ { "title", title.empty() ? "Untitled" : title }, { "author", author.empty() ? "Anonymous" : author },
 					{ "cover", cover }, { "dye", dye }, { "text", text }, { "eff", S["eff"].is_object() ? S["eff"] : FreshEffort(text) } });
 				Toast("Bound \"" + (title.empty() ? std::string("Untitled") : title) + "\" in " + (dye ? std::string(DYES[dye].name) + " " : "") +
@@ -354,77 +442,127 @@ namespace hq::menu
 			}
 			ImGui::SameLine();
 			if (Btn("Back to writing")) g_tab = "desk";
-			if (full) ImGui::TextColored(SMUDGED, "All 250 book slots are used.");
-			else if (empty) ImGui::TextColored(SMUDGED, "Write something first.");
-			ImGui::Spacing();
-			ImGui::TextColored(DIM, "9 vanilla covers, each in its original colour or one of 5 recolours: 54 looks in all.");
-			ImGui::EndChild();
+			if (full) Note("All 250 book slots are used.", SMUDGED);
+			else if (empty) Note("Write something first.", SMUDGED);
+			EndPanel();
 		}
 
 		// ---------------------------------------------------------------- library (preview: renderLib / renderDrafts / renderStock / sell)
 
 		void TabSound()
 		{
-			ImGui::BeginChild("sound", { 0, 0 }, false);
-			Heading("Sound");
-			ImGui::TextColored(DIM, "How loud Hearthquill's own sounds are. The game's volume settings don't touch these.");
-			ImGui::Spacing();
+			Panel("sound", { 0, 0 });
+			Section("Sound", nullptr, true);
+			Note("How loud Hearthquill's own sounds are. The game's volume settings don't touch these.");
+			ImGui::Dummy({ 0, 10 });
 			static const char* kName[] = { "Master", "Printing press", "Binding bench", "Shop and reader" };
 			static const char* kWhat[] = { "Everything below",
 				"The press's creaks and thud, the carriage, the paper, the ink roller",
 				"The awl, needle and thread, the shears, the paste brush, the leather",
 				"Coins when buying and selling, opening a book, turning its pages" };
 			static const char* kTest[] = { "press_", "press_", "snip_", "" };
+			const float textW = 470;
 			for (int g = 0; g < 4; ++g) {
 				ImGui::PushID(g);
-				ImGui::PushFont(overlay::GetFonts().head); ImGui::Text("%s", kName[g]); ImGui::PopFont();
+				// its name and what it covers at the left; its slider, Test and Reset beside them
+				const float y = ImGui::GetCursorPosY();
+				ImGui::BeginGroup();
+				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextUnformatted(kName[g]); ImGui::PopFont();
 				ImGui::TextColored(DIM, "%s", kWhat[g]);
+				ImGui::EndGroup();
+				const float h = ImGui::GetItemRectSize().y;
+				ImGui::SameLine(textW);
+				ImGui::SetCursorPosY(y + (h - ImGui::GetFrameHeight()) / 2);
 				int v = static_cast<int>(std::lround(Audio::GetVolume(g) * 100));
-				ImGui::SetNextItemWidth(420);
+				ImGui::SetNextItemWidth(360);
 				if (ImGui::SliderInt("##v", &v, 0, 100, "%d%%")) Audio::SetVolume(g, v / 100.f, false);
 				if (ImGui::IsItemDeactivatedAfterEdit()) { Audio::SetVolume(g, v / 100.f, true); if (g == 3) Audio::Gold(true); else Audio::Take(kTest[g], .8f, .04f); }
 				ImGui::SameLine();
 				if (Btn("Test")) { if (g == 3) Audio::Gold(true); else Audio::Take(kTest[g], .8f, .04f); }
 				ImGui::SameLine();
-				if (v != 80 && Btn("Reset")) { Audio::SetVolume(g, .8f, true); }
-				ImGui::Spacing(); ImGui::Spacing();
+				if (Btn("Reset", false, v != 80)) { Audio::SetVolume(g, .8f, true); }
+				ImGui::SetCursorPosY(y + h);
+				if (g < 3) {
+					ImGui::Dummy({ 0, 4 });
+					const ImVec2 p = ImGui::GetCursorScreenPos();
+					ImGui::GetWindowDrawList()->AddLine(p, { p.x + textW + 360 + BtnW("Test") + BtnW("Reset") + 20, p.y }, Col(ImGui::GetStyleColorVec4(ImGuiCol_Border), .5f));
+					ImGui::Dummy({ 0, 8 });
+				}
 				ImGui::PopID();
 			}
-			ImGui::EndChild();
+			EndPanel();
+		}
+
+		// cards in a grid: as many as fit at least minW wide, sharing the width evenly
+		struct Grid { int n; float w; };
+		Grid GridFor(float minW)
+		{
+			const float avail = ImGui::GetContentRegionAvail().x;
+			const int   n = std::max(1, static_cast<int>((avail + kGap) / (minW + kGap)));
+			return { n, (avail - (n - 1) * kGap) / n };
+		}
+		// a card: a framed box of its own, its buttons along its foot
+		void Card(const char* id, ImVec2 size)
+		{
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 18, 16 });
+			ImGui::BeginChild(id, size, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			ImGui::PopStyleVar();
+			ImGui::PushTextWrapPos(0);
+		}
+		void CardFoot() { ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeight() - 16); }
+		void EndCard() { ImGui::PopTextWrapPos(); ImGui::EndChild(); }
+		// one line of text, cut with an ellipsis to fit
+		void Clipped(const std::string& t, const ImVec4& c)
+		{
+			const float w = ImGui::GetContentRegionAvail().x;
+			std::string s = t;
+			if (ImGui::CalcTextSize(s.c_str()).x > w) {
+				while (!s.empty() && ImGui::CalcTextSize((s + "...").c_str()).x > w) s.pop_back();
+				while (!s.empty() && s.back() == ' ') s.pop_back();
+				s += "...";
+			}
+			ImGui::TextColored(c, "%s", s.c_str());
 		}
 
 		void TabLib()
 		{
-			ImGui::BeginChild("lib", { 0, 0 }, false);
-			Heading("Your library");
-			ImGui::SameLine(ImGui::GetContentRegionAvail().x - 160);
-			ImGui::TextColored(DIM, "Book slots  %zu / %d", S["lib"].size(), kPoolSize);
-			Heading("Drafts");
-			ImGui::TextColored(DIM, "Saved books you're still writing. Drafts don't use a book slot until you bind them.");
-			if (S["drafts"].empty()) ImGui::TextColored(DIM, "No saved drafts. Use Save book on the writing desk.");
-			int del = -1;
-			for (std::size_t k = 0; k < S["drafts"].size(); ++k) {
-				const auto d = S["drafts"][k];
-				ImGui::PushID(static_cast<int>(k));
-				ImGui::BeginChild("d", { 300, 190 }, true);
-				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", d.value("title", "").empty() ? "Untitled" : d.value("title", "").c_str()); ImGui::PopFont();
-				const std::string ex = Vis(d.value("text", "")).excerpt;
-				ImGui::TextColored(DIM, "%s", ex.empty() ? "(no text yet)" : ex.c_str());
-				ImGui::Text("%s characters%s", Num(static_cast<long long>(Vis(d.value("text", "")).vis.size())).c_str(),
-					S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>() ? " · open on the desk" : "");
-				if (Btn("Open")) {
-					if (!(S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>())) { LeaveCurrent(); LoadDesk(d.value("title", ""), d.value("author", ""), d.value("text", ""), d["id"], d.value("eff", json())); Save(); }
-					g_tab = "desk";
-				}
-				ImGui::SameLine();
-				static int s_arm = -1; static double s_armAt = 0;
-				const bool armed = s_arm == static_cast<int>(k) && ImGui::GetTime() - s_armAt < 3;
-				if (Btn(armed ? "Delete? Yes" : "Delete")) { if (!armed) { s_arm = static_cast<int>(k); s_armAt = ImGui::GetTime(); } else { del = static_cast<int>(k); s_arm = -1; } }
-				ImGui::EndChild();
-				ImGui::PopID();
-				if ((k + 1) % 4) ImGui::SameLine();
+			Panel("lib", { 0, 0 }, true);
+			{
+				char slots[48]; std::snprintf(slots, sizeof slots, "Book slots  %zu / %d", S["lib"].size(), kPoolSize);
+				Section("Drafts", slots, true);
 			}
-			ImGui::NewLine();
+			Note("Saved books you're still writing. Drafts don't use a book slot until you bind them.");
+			ImGui::Dummy({ 0, 4 });
+			if (S["drafts"].empty()) Note("No saved drafts. Use Save book on the writing desk.");
+			int del = -1;
+			{
+				const Grid gr = GridFor(300);
+				for (std::size_t k = 0; k < S["drafts"].size(); ++k) {
+					const auto d = S["drafts"][k];
+					if (k % gr.n) ImGui::SameLine(0, kGap);
+					ImGui::PushID(static_cast<int>(k));
+					Card("d", { gr.w, 176 });
+					ImGui::PushFont(overlay::GetFonts().head);
+					Clipped(d.value("title", "").empty() ? "Untitled" : d.value("title", ""), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+					ImGui::PopFont();
+					const std::string ex = Vis(d.value("text", "")).excerpt;
+					Clipped(ex.empty() ? "(no text yet)" : ex, DIM);
+					const bool open = S["cur"].is_string() && d.value("id", "") == S["cur"].get<std::string>();
+					ImGui::Text("%s characters", Num(static_cast<long long>(Vis(d.value("text", "")).vis.size())).c_str());
+					if (open) { ImGui::SameLine(); ImGui::TextColored(GOLD, "\xC2\xB7 on the desk"); }
+					CardFoot();
+					if (Btn("Open")) {
+						if (!open) { LeaveCurrent(); LoadDesk(d.value("title", ""), d.value("author", ""), d.value("text", ""), d["id"], d.value("eff", json())); Save(); }
+						g_tab = "desk";
+					}
+					ImGui::SameLine();
+					static int s_arm = -1; static double s_armAt = 0;
+					const bool armed = s_arm == static_cast<int>(k) && ImGui::GetTime() - s_armAt < 3;
+					if (Btn(armed ? "Delete? Yes" : "Delete")) { if (!armed) { s_arm = static_cast<int>(k); s_armAt = ImGui::GetTime(); } else { del = static_cast<int>(k); s_arm = -1; } }
+					EndCard();
+					ImGui::PopID();
+				}
+			}
 			if (del >= 0) {
 				const auto d = S["drafts"][del];
 				S["drafts"].erase(static_cast<std::size_t>(del));
@@ -432,38 +570,57 @@ namespace hq::menu
 				Save();
 				Toast("Deleted the draft \"" + (d.value("title", "").empty() ? std::string("Untitled") : d.value("title", "")) + "\"");
 			}
-			Heading("Bound books");
+			Section("Bound books");
+			if (S["lib"].empty()) Note("No bound books yet. Write one on the desk, then bind its cover.");
 			int delBook = -1;
-			for (std::size_t k = 0; k < S["lib"].size(); ++k) {
-				const auto& b = S["lib"][k];
-				ImGui::PushID(1000 + static_cast<int>(k));
-				ImGui::BeginChild("b", { 220, 330 }, true);
-				CoverImage(std::clamp(b.value("cover", 0), 0, 8), std::clamp(b.value("dye", 0), 0, 5), { 120, 150 }, false);
-				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextWrapped("%s", b.value("title", "").c_str()); ImGui::PopFont();
-				ImGui::TextColored(DIM, "by %s · %s · %s characters", b.value("author", "").c_str(), CoverLabel(b).c_str(), Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str());
-				ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
-				{
-					const double c = rules::Craft(Vis(b.value("text", "")).vis);
-					ImGui::TextColored(c >= .5 ? DIM : SMUDGED, "Craft: %s", rules::CraftName(c));
-					const double got = S["titleRep"].is_object() ? S["titleRep"].value(b.value("title", ""), 0.0) : 0.0;
-					ImGui::TextColored(got >= kTitleRep ? GOLD : DIM, "Reputation: %d / %d%s", static_cast<int>(got), static_cast<int>(kTitleRep), got >= kTitleRep ? " (all it can bring)" : "");
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip("What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing.");
+			{
+				const Grid gr = GridFor(250);
+				for (std::size_t k = 0; k < S["lib"].size(); ++k) {
+					const auto& b = S["lib"][k];
+					if (k % gr.n) ImGui::SameLine(0, kGap);
+					ImGui::PushID(1000 + static_cast<int>(k));
+					Card("b", { gr.w, 432 });
+					{   // the cover, in the middle
+						const float cw = 112;
+						ImGui::SetCursorPosX((ImGui::GetWindowWidth() - cw) / 2);
+						CoverImage(std::clamp(b.value("cover", 0), 0, 8), std::clamp(b.value("dye", 0), 0, 5), { cw, 140 }, false);
+					}
+					ImGui::Dummy({ 0, 2 });
+					ImGui::PushFont(overlay::GetFonts().head);
+					Clipped(b.value("title", ""), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+					ImGui::PopFont();
+					Clipped("by " + b.value("author", "") + "  \xC2\xB7  " + CoverLabel(b), DIM);
+					Clipped(Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())) + " characters", DIM);
+					ImGui::Dummy({ 0, 2 });
+					ImGui::Text("Worth %sg a copy", Num(BookValue(b, Grade::Good)).c_str());
+					{
+						const double c = rules::Craft(Vis(b.value("text", "")).vis);
+						ImGui::TextColored(c >= .5 ? DIM : SMUDGED, "Craft: %s", rules::CraftName(c));
+						if (ImGui::IsItemHovered()) ImGui::SetTooltip("What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing.");
+						const double got = S["titleRep"].is_object() ? S["titleRep"].value(b.value("title", ""), 0.0) : 0.0;
+						// its reputation so far, of the most one title can bring, as a bar
+						ImGui::TextColored(got >= kTitleRep ? GOLD : DIM, "Reputation %d / %d", static_cast<int>(got), static_cast<int>(kTitleRep));
+						const ImVec2 p = ImGui::GetCursorScreenPos(); const float bw = ImGui::GetContentRegionAvail().x;
+						ImGui::GetWindowDrawList()->AddRectFilled(p, { p.x + bw, p.y + 4 }, Col(GOLD, .14f));
+						ImGui::GetWindowDrawList()->AddRectFilled(p, { p.x + bw * static_cast<float>(std::min(1.0, got / kTitleRep)), p.y + 4 }, Col(GOLD));
+						ImGui::Dummy({ 0, 4 });
+					}
+					CardFoot();
+					if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; Audio::Play({ "bookopen_0", .55f, 1.f }); }
+					ImGui::SameLine();
+					if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
+					{
+						static int s_arm = -1; static double s_armAt = 0;
+						const bool  armed = s_arm == static_cast<int>(k) && ImGui::GetTime() - s_armAt < 3;
+						const char* dl = armed ? "Delete? Yes" : "Delete";
+						ImGui::SameLine(ImGui::GetContentRegionMax().x - BtnW(dl));
+						if (Btn(dl)) { if (!armed) { s_arm = static_cast<int>(k); s_armAt = ImGui::GetTime(); } else { delBook = static_cast<int>(k); s_arm = -1; } }
+						if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delete this book: its copies in your pack go too");
+					}
+					EndCard();
+					ImGui::PopID();
 				}
-				if (Btn("Read")) { reader::Set(g_read, b.value("title", ""), b.value("author", ""), b.value("text", ""), BookFonts()); g_read.i = 0; g_reading = true; Audio::Play({ "bookopen_0", .55f, 1.f }); }
-				ImGui::SameLine();
-				if (Btn("Print")) { P_book = static_cast<int>(k); g_tab = "print"; }
-				ImGui::SameLine();
-				{
-					static int s_arm = -1; static double s_armAt = 0;
-					const bool armed = s_arm == static_cast<int>(k) && ImGui::GetTime() - s_armAt < 3;
-					if (Btn(armed ? "Delete? Yes" : "Delete")) { if (!armed) { s_arm = static_cast<int>(k); s_armAt = ImGui::GetTime(); } else { delBook = static_cast<int>(k); s_arm = -1; } }
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delete this book: its copies in your pack and its printed stock go too");
-				}
-				ImGui::EndChild();
-				ImGui::PopID();
-				if ((k + 1) % 5) ImGui::SameLine();
 			}
-			ImGui::NewLine();
 			if (delBook >= 0) {   // the book, its stock, its copies in the player's pack (Sync), its slot retired
 				const std::string t = S["lib"][delBook].value("title", "");
 				S["lib"].erase(static_cast<std::size_t>(delBook));
@@ -482,58 +639,71 @@ namespace hq::menu
 				Toast("Deleted \"" + t + "\"");
 			}
 			if (S.value("press", false)) {
-				Heading("Printed copies in your pack");
-				ImGui::TextColored(DIM, "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones, and at most 25 from any one title. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one.");
+				Section("Printed copies in your pack");
+				Note("Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones, and at most 25 from any one title. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one.");
 				{
 					int waiting = 0;
 					if (S["readers"].is_array()) for (auto& r : S["readers"]) waiting += r.value("n", 0);
-					if (waiting > 0) ImGui::TextColored(GOLD, "On merchants' shelves: %d %s, waiting for readers", waiting, waiting == 1 ? "copy" : "copies");
+					if (waiting > 0) { ImGui::Dummy({ 0, 2 }); ImGui::TextColored(GOLD, "On merchants' shelves: %d %s, waiting for readers", waiting, waiting == 1 ? "copy" : "copies"); }
 				}
-				if (S["stock"].empty()) ImGui::TextColored(DIM, "None in your pack.");
-				for (std::size_t i = 0; i < S["stock"].size(); ++i) {
-					const auto s2 = S["stock"][i];
-					const auto bi = static_cast<std::size_t>(s2.value("book", 0));
-					if (bi >= S["lib"].size()) continue;
-					const auto& b = S["lib"][bi];
-					const std::string g = s2.value("grade", "Good");
-					const double f = SaleFactorOf(b.value("title", ""));
-					const long long v = BookValue(b, GradeFrom(g)), each = JsRound(static_cast<double>(v) * .5 * f);
-					ImGui::PushID(5000 + static_cast<int>(i));
-					ImGui::BeginChild("s", { 0, 64 }, true);
-					ImGui::PushFont(overlay::GetFonts().head); ImGui::Text("%s", b.value("title", "").c_str()); ImGui::PopFont();
-					ImGui::SameLine(); ImGui::TextColored(g == "Fine" ? FINE : g == "Smudged" ? SMUDGED : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", g.c_str());
-					ImGui::SameLine();
-					ImGui::TextColored(DIM, " · worth %sg%s", Num(JsRound(static_cast<double>(v) * f)).c_str(),
-						f < 1 ? (" (market saturated, " + std::to_string(static_cast<int>(JsRound(f * 100))) + "%)").c_str() : "");
-					(void)each;
-					ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60); ImGui::Text("x%d", s2.value("n", 0));
-					ImGui::EndChild();
-					ImGui::PopID();
+				ImGui::Dummy({ 0, 6 });
+				if (S["stock"].empty()) Note("None in your pack.");
+				else if (ImGui::BeginTable("stock", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX)) {
+					ImGui::TableSetupColumn("Book", ImGuiTableColumnFlags_WidthStretch);
+					ImGui::TableSetupColumn("Grade", ImGuiTableColumnFlags_WidthFixed, 120);
+					ImGui::TableSetupColumn("Worth a copy", ImGuiTableColumnFlags_WidthFixed, 260);
+					ImGui::TableSetupColumn("In your pack", ImGuiTableColumnFlags_WidthFixed, 120);
+					ImGui::TableHeadersRow();
+					for (std::size_t i = 0; i < S["stock"].size(); ++i) {
+						const auto s2 = S["stock"][i];
+						const auto bi = static_cast<std::size_t>(s2.value("book", 0));
+						if (bi >= S["lib"].size()) continue;
+						const auto& b = S["lib"][bi];
+						const std::string g = s2.value("grade", "Good");
+						const double f = SaleFactorOf(b.value("title", ""));
+						const long long v = BookValue(b, GradeFrom(g));
+						ImGui::TableNextRow(0, ImGui::GetFrameHeight() + 6);
+						ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(b.value("title", "").c_str());
+						ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextColored(g == "Fine" ? FINE : g == "Smudged" ? SMUDGED : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", g.c_str());
+						ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::Text("%sg", Num(JsRound(static_cast<double>(v) * f)).c_str());
+						if (f < 1) { ImGui::SameLine(); ImGui::TextColored(DIM, "(market %d%%)", static_cast<int>(JsRound(f * 100))); }
+						ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::Text("%d", s2.value("n", 0));
+					}
+					ImGui::EndTable();
 				}
 			}
-			ImGui::EndChild();
+			ImGui::Dummy({ 0, 8 });
+			EndPanel();
 		}
 
 		// ---------------------------------------------------------------- print (preview: renderPrint / renderRun / #buyPress)
 		void TabPrint()
 		{
 			if (!S.value("press", false)) {
-				ImGui::BeginChild("locked", { 620, 230 }, true);
-				Heading("No press yet");
-				ImGui::TextWrapped("Printing copies takes a printing press. Buy one and print from here, any time the menu is open.");
+				Panel("locked", { std::min(680.f, ImGui::GetContentRegionAvail().x), 250 });
+				Section("No press yet", nullptr, true);
+				Note("Printing copies takes a printing press. Buy one and print from here, any time the menu is open.", ImGui::GetStyleColorVec4(ImGuiCol_Text));
+				ImGui::Dummy({ 0, 8 });
 				if (Btn("Buy a printing press, 1,000g", true)) {
 					if (S.value("gold", 0) < kPressCost) g_pressWarn = "You need 1,000 gold.";
 					else { S["gold"] = S.value("gold", 0) - kPressCost; S["press"] = true; Save(); Toast("You bought a printing press"); g_pressWarn.clear(); Audio::Gold(false); }
 				}
-				if (!g_pressWarn.empty()) ImGui::TextColored(SMUDGED, "%s", g_pressWarn.c_str());
-				ImGui::EndChild();
+				if (!g_pressWarn.empty()) Note(g_pressWarn.c_str(), SMUDGED);
+				EndPanel();
 				return;
 			}
-			if (S["lib"].empty()) { ImGui::TextColored(DIM, "Bind a book first: only bound books can be printed."); return; }
+			if (S["lib"].empty()) {
+				Panel("none", { 0, 0 });
+				Section("Print run", nullptr, true);
+				Note("Bind a book first: only bound books can be printed.");
+				EndPanel();
+				return;
+			}
 			if (P_book >= static_cast<int>(S["lib"].size())) P_book = 0;
 			const auto& b = S["lib"][P_book];
-			ImGui::BeginChild("run", { 560, 0 }, true);
-			Heading("Print run");
+			Panel("run", { std::min(640.f, ImGui::GetContentRegionAvail().x * .48f), 0 });
+			Section("Print run", nullptr, true);
+			// the book, and how many
 			ImGui::TextColored(DIM, "Book");
 			ImGui::SetNextItemWidth(-1);
 			if (ImGui::BeginCombo("##book", b.value("title", "").c_str())) {
@@ -542,31 +712,49 @@ namespace hq::menu
 				ImGui::EndCombo();
 			}
 			const int pages = PagesOf(b);
-			ImGui::TextColored(DIM, "%s characters · %d pages · %s", Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str(), pages, CoverLabel(b).c_str());
-			ImGui::TextColored(DIM, "Copies");
-			if (ImGui::Button("-", { 40, 40 })) P_n = std::max(1, P_n - 1);
-			ImGui::SameLine(); ImGui::Text("  %d  ", P_n); ImGui::SameLine();
-			if (ImGui::Button("+", { 40, 40 })) P_n = std::min(20, P_n + 1);
+			ImGui::TextColored(DIM, "%s characters  \xC2\xB7  %d pages  \xC2\xB7  %s", Num(static_cast<long long>(Vis(b.value("text", "")).vis.size())).c_str(), pages, CoverLabel(b).c_str());
+			ImGui::Dummy({ 0, 6 });
+			{
+				const float fh = ImGui::GetFrameHeight();
+				ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "Copies"); ImGui::SameLine(0, 18);
+				if (ImGui::Button("-", { fh, fh })) P_n = std::max(1, P_n - 1);
+				ImGui::SameLine(0, 0);
+				{   // the number, in a box between its buttons
+					const ImVec2 p = ImGui::GetCursorScreenPos();
+					ImGui::Dummy({ 56, fh });
+					ImGui::GetWindowDrawList()->AddRect(p, p + ImVec2(56, fh), ImGui::GetColorU32(ImGuiCol_Border));
+					const std::string n = std::to_string(P_n);
+					const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+					ImGui::GetWindowDrawList()->AddText(p + ImVec2((56 - ts.x) / 2, (fh - ts.y) / 2), ImGui::GetColorU32(ImGuiCol_Text), n.c_str());
+				}
+				ImGui::SameLine(0, 0);
+				if (ImGui::Button("+", { fh, fh })) P_n = std::min(20, P_n + 1);
+				ImGui::SameLine(0, 14); ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "one sheet and one of each material a copy");
+			}
+			ImGui::Dummy({ 0, 6 });
 			const Needs nd = NeedsFor(pages, P_n);
 			const int   need[5] = { nd.paper, nd.ink, nd.charcoal, nd.strips, nd.leather };
 			bool ok = true;
-			if (ImGui::BeginTable("mats", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-				ImGui::TableSetupColumn("Material"); ImGui::TableSetupColumn("Need"); ImGui::TableSetupColumn("Have"); ImGui::TableSetupColumn("");
+			if (ImGui::BeginTable("mats", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_PadOuterX)) {
+				ImGui::TableSetupColumn("Material", ImGuiTableColumnFlags_WidthStretch);
+				ImGui::TableSetupColumn("Need", ImGuiTableColumnFlags_WidthFixed, 56);
+				ImGui::TableSetupColumn("Have", ImGuiTableColumnFlags_WidthFixed, 56);
+				ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 130);
 				ImGui::TableHeadersRow();
 				for (int i = 0; i < 5; ++i) {
 					const auto& it = kItems[i];
 					const int have = S["inv"].value(it.key, 0);
 					const bool shortOf = have < need[i];
 					ok = ok && !shortOf;
-					ImGui::TableNextRow();
-					ImGui::TableNextColumn(); ImGui::Text("%s", it.name);
-					ImGui::TableNextColumn(); ImGui::Text("%d", need[i]);
-					ImGui::TableNextColumn(); ImGui::TextColored(shortOf ? SMUDGED : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%d", have);
+					ImGui::TableNextRow(0, ImGui::GetFrameHeight() + 6);   // (every row one height, a Buy button in it or not)
+					ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::Text("%s", it.name);
+					ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::Text("%d", need[i]);
+					ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextColored(shortOf ? SMUDGED : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%d", have);
 					ImGui::TableNextColumn();
 					if (shortOf) {
 						const int miss = need[i] - have;
 						ImGui::PushID(i);
-						if (Btn(("Buy " + std::to_string(miss) + " (" + std::to_string(miss * it.value) + "g)").c_str())) {
+						if (Btn(("Buy " + std::to_string(miss) + " (" + std::to_string(miss * it.value) + "g)").c_str(), false, true, { -1, 0 })) {
 							if (S.value("gold", 0) < miss * it.value) g_pWarn = "Not enough gold.";
 							else { S["gold"] = S.value("gold", 0) - miss * it.value; S["inv"][it.key] = have + miss; Save(); Audio::Gold(false); }
 						}
@@ -579,17 +767,24 @@ namespace hq::menu
 			for (int i = 0; i < 5; ++i) per += need[i] * kItems[i].value;
 			per /= P_n;
 			const long long good = BookValue(b, Grade::Good);
-			for (auto [g, name, col] : { std::tuple{ Grade::Fine, "Fine +10%", FINE }, std::tuple{ Grade::Good, "Good", ImVec4(1, 1, 1, 1) }, std::tuple{ Grade::Smudged, "Smudged -15%", SMUDGED } }) {
-				ImGui::BeginGroup();
-				ImGui::PushFont(overlay::GetFonts().headBig); ImGui::Text("%sg", Num(BookValue(b, g)).c_str()); ImGui::PopFont();
-				ImGui::TextColored(col, "%s", name);
-				ImGui::EndGroup();
-				ImGui::SameLine(0, 40);
+			// what a copy is worth by its grade, three across
+			ImGui::Dummy({ 0, 10 });
+			{
+				const float cw = ImGui::GetContentRegionAvail().x / 3;
+				int k = 0;
+				for (auto [g, name, col] : { std::tuple{ Grade::Fine, "Fine  +10%", FINE }, std::tuple{ Grade::Good, "Good", ImGui::GetStyleColorVec4(ImGuiCol_Text) }, std::tuple{ Grade::Smudged, "Smudged  -15%", SMUDGED } }) {
+					if (k) ImGui::SameLine(ImGui::GetCursorStartPos().x + cw * k);
+					ImGui::BeginGroup();
+					ImGui::PushFont(overlay::GetFonts().uiBig); ImGui::Text("%s gold", Num(BookValue(b, g)).c_str()); ImGui::PopFont();
+					ImGui::TextColored(col, "%s", name);
+					ImGui::EndGroup();
+					++k;
+				}
 			}
-			ImGui::NewLine();
 			char note[160];
-			std::snprintf(note, sizeof note, "Value per copy. Materials come to about %.1fg a copy (%d%% of a Good copy).", per, static_cast<int>(JsRound(per / std::max<long long>(1, good) * 100)));
-			ImGui::TextColored(DIM, "%s", note);
+			std::snprintf(note, sizeof note, "A copy's worth by its grade. Materials come to about %.0fg a copy (%d%% of a Good copy).", per, static_cast<int>(JsRound(per / std::max<long long>(1, good) * 100)));
+			Note(note);
+			ImGui::Dummy({ 0, 8 });
 			const bool longEnough = Vis(b.value("text", "")).vis.size() >= kMinChars;
 			if (Btn("Start printing", true, ok && longEnough)) {
 				// the run at the press, in its own scene (Print.cpp); the menu comes back with its result
@@ -600,22 +795,49 @@ namespace hq::menu
 			}
 			const std::string warn = !longEnough ? "A book needs at least " + std::to_string(kMinChars) + " characters before it's worth printing."
 			                         : ok ? g_pWarn : "You need more materials. Buy what's missing above (at vanilla item value).";
-			if (!warn.empty()) ImGui::TextColored(SMUDGED, "%s", warn.c_str());
-			ImGui::EndChild();
-			ImGui::SameLine();
-			ImGui::BeginChild("pressInfo", { 0, 0 }, true);
+			if (!warn.empty()) Note(warn.c_str(), SMUDGED);
+			EndPanel();
+			ImGui::SameLine(0, kGap);
+			Panel("pressInfo", { 0, 0 });
 			std::string res; { std::lock_guard lk(g_resMtx); res = g_result; }
 			if (!res.empty()) {   // the run's result, as the preview's step title and hint
 				const auto nl = res.find('\n');
-				Heading(res.substr(0, nl).c_str());
-				if (nl != std::string::npos) ImGui::TextWrapped("%s", res.c_str() + nl + 1);
+				Section(res.substr(0, nl).c_str(), nullptr, true);
+				if (nl != std::string::npos) Note(res.c_str() + nl + 1, ImGui::GetStyleColorVec4(ImGuiCol_Text));
 			} else {
-				Heading("The press is ready");
-				ImGui::TextWrapped("Pick a book and how many copies, then start printing.");
+				Section("The press is ready", nullptr, true);
+				Note("Pick a book and how many copies, then start printing. A run is four steps at the press, and how well you do each sets the copies' grade.", ImGui::GetStyleColorVec4(ImGuiCol_Text));
+				ImGui::Dummy({ 0, 10 });
+				static const char* kStep[4][2] = {
+					{ "Ink the type", "Roll ink over the raised type. Even it out, don't flood it: badly inked type smudges every copy." },
+					{ "Lay the paper", "Set a sheet on the inked type, square to it. Each copy is a sheet of its own." },
+					{ "Pull the press", "Haul the bar round and let go in the gold band, twice." },
+					{ "Bind the book", "Punch the holes, sew them, cut the cover along the scored line, paste it, set the book on and fold the leather over." } };
+				for (int i = 0; i < 4; ++i) {
+					// a numeral in a ring, its step beside it
+					const ImVec2 p = ImGui::GetCursorScreenPos();
+					const float  r = 15, fh2 = ImGui::GetTextLineHeight();
+					auto* dl = ImGui::GetWindowDrawList();
+					dl->AddCircle({ p.x + r, p.y + r }, r, Col(GOLD, .8f), 32, 1.5f);
+					const std::string num = std::to_string(i + 1);
+					ImGui::PushFont(overlay::GetFonts().head);
+					const ImVec2 ns = ImGui::CalcTextSize(num.c_str());
+					dl->AddText(overlay::GetFonts().head, overlay::GetFonts().head->FontSize, { p.x + r - ns.x / 2, p.y + r - ns.y / 2 - 1 }, Col(GOLD), num.c_str());
+					ImGui::PopFont();
+					ImGui::SetCursorScreenPos({ p.x + r * 2 + 16, p.y + r - fh2 * .5f - 9 });
+					ImGui::BeginGroup();
+					ImGui::PushFont(overlay::GetFonts().head); ImGui::TextUnformatted(kStep[i][0]); ImGui::PopFont();
+					Note(kStep[i][1]);
+					ImGui::EndGroup();
+					ImGui::Dummy({ 0, 10 });
+				}
 			}
-			ImGui::Spacing();
-			ImGui::TextColored(DIM, "Press model: \"Colonial Printing Press\" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim.");
-			ImGui::EndChild();
+			// the credits, at the foot
+			const char* credit = "Press model: \"Colonial Printing Press\" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim.";
+			const float ch = ImGui::CalcTextSize(credit, nullptr, false, ImGui::GetContentRegionAvail().x).y;
+			ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + 10, ImGui::GetWindowHeight() - ch - kPad));
+			Note(credit);
+			EndPanel();
 		}
 	}
 
@@ -660,29 +882,61 @@ namespace hq::menu
 		ImGui::SetNextWindowSize(size, ImGuiCond_Always);
 		bool open = true;
 		ImGui::Begin("Hearthquill", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
-		// header: the brand, the purse and reputation, the tabs (the preview's top bar)
-		ImGui::PushFont(overlay::GetFonts().headBig); ImGui::TextColored(GOLD, "HEARTHQUILL"); ImGui::PopFont();
-		ImGui::SameLine(); ImGui::TextColored(DIM, "  Write, bind and read your own books");
-		if (g_have) {
-			const int l = Level();
-			ImGui::SameLine(size.x - 560);
-			ImGui::PushFont(overlay::GetFonts().uiBig); ImGui::Text("%sg", Num(S.value("gold", 0)).c_str()); ImGui::PopFont();
-			ImGui::SameLine();
-			if (l + 1 < 10) ImGui::TextColored(DIM, "%s (level %d) · %d/%d rep", kLevelName[l], l + 1, S.value("xp", 0), kLevelXp[l + 1]);
-			else ImGui::TextColored(DIM, "%s (level %d)", kLevelName[l], l + 1);
+		// header: the brand and its tagline, the purse and the reputation at the right; then the tabs
+		{
+			auto* dl = ImGui::GetWindowDrawList();
+			const ImVec2 o = ImGui::GetCursorScreenPos();
+			const float  right = o.x + ImGui::GetContentRegionAvail().x;
+			ImFont* fb = overlay::GetFonts().headBig; ImFont* fu = overlay::GetFonts().ui; ImFont* fg = overlay::GetFonts().uiBig;
+			const float base = o.y + fb->FontSize;   // the line the header's words stand on
+			dl->AddText(fb, fb->FontSize, o, Col(GOLD), "HEARTHQUILL");
+			const float bw = fb->CalcTextSizeA(fb->FontSize, FLT_MAX, 0, "HEARTHQUILL").x;
+			dl->AddText(fu, fu->FontSize, { o.x + bw + 18, base - fu->FontSize - 3 }, Col(DIM), "Write, bind, print and sell your own books");
+			if (g_have) {
+				const int  l = Level();
+				const bool top = l + 1 >= 10;
+				char rank[96];
+				std::snprintf(rank, sizeof rank, "%s  \xC2\xB7  level %d", kLevelName[l], l + 1);
+				const std::string gold = Num(S.value("gold", 0)) + " gold";
+				const float rw = fu->CalcTextSizeA(fu->FontSize, FLT_MAX, 0, rank).x, gw = fg->CalcTextSizeA(fg->FontSize, FLT_MAX, 0, gold.c_str()).x;
+				const float barW = std::max(rw, 220.f), x1 = right, x0 = x1 - barW;
+				dl->AddText(fg, fg->FontSize, { x0 - gw - 28, base - fg->FontSize - 1 }, Col(ImGui::GetStyleColorVec4(ImGuiCol_Text)), gold.c_str());
+				dl->AddText(fu, fu->FontSize, { x1 - rw, o.y + 2 }, Col(DIM), rank);
+				// the way to the next level
+				const int   xp = S.value("xp", 0), lo = kLevelXp[l], hi = top ? lo : kLevelXp[l + 1];
+				const float f = top ? 1.f : std::clamp(static_cast<float>(xp - lo) / std::max(1, hi - lo), 0.f, 1.f);
+				const float by = base - 8;
+				dl->AddRectFilled({ x0, by }, { x1, by + 5 }, Col(GOLD, .14f));
+				dl->AddRectFilled({ x0, by }, { x0 + barW * f, by + 5 }, Col(GOLD));
+				if (ImGui::IsMouseHoveringRect({ x0, o.y }, { x1, by + 6 })) {
+					if (top) ImGui::SetTooltip("The highest reputation there is.");
+					else ImGui::SetTooltip("%d / %d reputation to %s", xp, hi, kLevelName[l + 1]);
+				}
+			}
+			ImGui::Dummy({ 0, fb->FontSize + 10 });
 		}
-		for (auto& t : TABS) {
-			const bool on = g_tab == t[0];
-			std::string label = t[1];
-			if (std::string(t[0]) == "lib" && g_have) label += " (" + std::to_string(S["lib"].size()) + ")";
-			for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-			if (on) ImGui::PushStyleColor(ImGuiCol_Text, GOLD);
-			if (ImGui::Selectable(label.c_str(), on, 0, ImGui::CalcTextSize(label.c_str()))) g_tab = t[0];
-			if (on) ImGui::PopStyleColor();
-			ImGui::SameLine(0, 28);
+		{   // the tabs: words, the open one in gold and underlined
+			auto* dl = ImGui::GetWindowDrawList();
+			for (auto& t : TABS) {
+				const bool on = g_tab == t[0];
+				std::string label = t[1];
+				if (std::string(t[0]) == "lib" && g_have) label += " (" + std::to_string(S["lib"].size()) + ")";
+				for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+				const ImVec2 ts = ImGui::CalcTextSize(label.c_str()), p = ImGui::GetCursorScreenPos();
+				ImGui::PushID(t[0]);
+				if (ImGui::InvisibleButton("tab", { ts.x, ts.y + 12 })) g_tab = t[0];
+				const bool hov = ImGui::IsItemHovered();
+				ImGui::PopID();
+				dl->AddText({ p.x, p.y + 2 }, on ? Col(GOLD) : Col(ImGui::GetStyleColorVec4(ImGuiCol_Text), hov ? 1.f : .7f), label.c_str());
+				if (on) dl->AddRectFilled({ p.x, p.y + ts.y + 9 }, { p.x + ts.x, p.y + ts.y + 12 }, Col(GOLD));
+				ImGui::SameLine(0, 34);
+			}
+			ImGui::NewLine();
+			const ImVec2 p = ImGui::GetCursorScreenPos();
+			const float  ly = p.y - ImGui::GetStyle().ItemSpacing.y;
+			dl->AddLine({ p.x, ly }, { p.x + ImGui::GetContentRegionAvail().x, ly }, Col(ImGui::GetStyleColorVec4(ImGuiCol_Border)));
+			ImGui::Dummy({ 0, 6 });
 		}
-		ImGui::NewLine();
-		ImGui::Separator();
 		if (!g_have) ImGui::TextColored(DIM, "Opening your books...");
 		else if (g_tab == "desk") TabDesk();
 		else if (g_tab == "prev") TabPreview();

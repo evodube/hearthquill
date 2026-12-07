@@ -342,6 +342,10 @@ namespace hq::overlay
 			c[ImGuiCol_ScrollbarBg] = Hex(0, 0);
 			c[ImGuiCol_ScrollbarGrab] = Hex(0xd8b46a, .3f);
 			c[ImGuiCol_TextSelectedBg] = Hex(0xd8b46a, .35f);
+			c[ImGuiCol_TableHeaderBg] = Hex(0xd8b46a, .10f);     // tables in the theme, not ImGui's grey
+			c[ImGuiCol_TableRowBgAlt] = Hex(0xece2ce, .03f);
+			c[ImGuiCol_TableBorderLight] = Hex(0xece2ce, .12f);
+			c[ImGuiCol_TableBorderStrong] = Hex(0xece2ce, .28f);
 		}
 
 		void LoadFonts()

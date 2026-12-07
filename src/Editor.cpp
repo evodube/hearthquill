@@ -359,7 +359,7 @@ namespace hq::editor
 		// toolbar (.tools): Heading, Centre, Bold, Italic, Page break, Show tags
 		auto tool = [&](const char* label, bool on) {
 			if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.847f, .706f, .416f, .30f));
-			const bool r = ImGui::Button(label, { 0, 40 });
+			const bool r = ImGui::Button(label);   // (the height of every other button)
 			if (on) ImGui::PopStyleColor();
 			ImGui::SameLine();
 			return r;
