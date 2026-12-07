@@ -251,6 +251,10 @@ namespace hq::overlay
 			}
 			auto& io = ImGui::GetIO();
 			if (g_resetKeys.exchange(false)) {
+				// every key and button up, now: one held when it closed (the Esc that closed it, its release never seen)
+				// was still down, and the long gap read as holding it - its repeat closed the menu again as it opened
+				io.ClearEventsQueue();
+				io.ClearInputKeys();
 				io.AddFocusEvent(false); io.AddFocusEvent(true);
 				for (int b = 0; b < 5; ++b) io.AddMouseButtonEvent(b, false);
 			}
@@ -284,7 +288,7 @@ namespace hq::overlay
 			g_open = a_open;
 			g_wantOpen = a_open;
 			g_resetKeys = true;
-			if (a_open) g_centerMouse = true;
+			if (a_open) { g_centerMouse = true; g_lastFrame = {}; }   // (its first frame a frame, not the whole time it was shut)
 			using UEFlag = RE::ControlMap::UEFlag;
 			constexpr auto blocked = static_cast<UEFlag>(
 				static_cast<std::uint32_t>(UEFlag::kMovement) | static_cast<std::uint32_t>(UEFlag::kLooking) |
