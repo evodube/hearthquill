@@ -391,11 +391,13 @@ namespace hq::print
 				ink.rx = hx; ink.rz = hz; ink.ry = ink.drag ? YR : YR + 5;
 			}
 			if (released) { ink.drag = false; DrawForme(false); }
-			{   // the roller's sound: as loud as it's rolling fast
+			{   // the roller's sound is its rolling: played as fast as it turns (a scrub), silent the moment it stops
 				static double s_v = 0;
 				const double sp = dt > 0 ? ink.moved / dt : 0; ink.moved = 0;
-				s_v += ((ink.drag && down ? std::min(1.0, sp / 40.0) : 0.0) - s_v) * std::min(1.0, dt * 10);
-				Audio::SetLoop("loop_roller", static_cast<float>(s_v) * .9f, .9f + .2f * static_cast<float>(s_v));
+				const double want = ink.drag && down ? std::min(1.4, sp / 40.0) : 0.0;
+				s_v += (want - s_v) * std::min(1.0, dt * (want > s_v ? 25 : 18));
+				if (s_v < .03) Audio::SetLoop("loop_roller", 0.f);
+				else Audio::SetLoop("loop_roller", static_cast<float>(std::min(1.0, std::sqrt(s_v))) * .9f, static_cast<float>(.45 + .6 * s_v));
 			}
 			Scene::Place(idRoller, L(ink.rx, ink.ry, ink.rz), RotY3(rollA));
 			Scene::Place(idDrum, L(ink.rx, ink.ry, ink.rz), RotY3(rollA) * RotX(drumA));
@@ -696,10 +698,12 @@ namespace hq::print
 			// a bite of the blades every so far along the cut
 			static double s_snip = 0;
 			s_snip += Ln;
-			if (s_snip > 2.4) {   // a blade's length: the shears close (lower than the recording's paper scissors: heavy shears in hide)
+			if (s_snip > 2.4) {   // a blade's length: the shears close - each snip a bite as you cut, quicker and sharper cut quick
+				const double fast = std::clamp((g_t - bd.biteT) > 0 ? 2.4 / (g_t - bd.biteT) / 20.0 : 1.0, 0.0, 1.0);   // (blade-lengths a second, over 20)
 				s_snip = 0; bd.biteT = g_t;
 				const int n = std::max(1, Audio::Count("snip_"));
-				Audio::Play({ "snip_" + std::to_string(std::rand() % n), .8f, .84f + (std::rand() % 100) / 100.f * .1f });
+				Audio::Play({ "snip_" + std::to_string(std::rand() % n), static_cast<float>(.65 + .25 * fast),
+					static_cast<float>(.8 + .16 * fast + (std::rand() % 100) / 100.0 * .06) });
 			}
 			// the blades point along the chalk line (its edge at the nearest point), the way the cut is going
 			{
@@ -904,10 +908,12 @@ namespace hq::print
 					static double s_px = hx, s_pz = hz, s_v = 0;
 					const double sp = dt > 0 ? std::hypot(hx - s_px, hz - s_pz) / dt : 0;
 					s_px = hx; s_pz = hz;
-					const double want = bd.drag && down ? std::min(1.0, sp / 22.0) : 0.0;
-					s_v += (want - s_v) * std::min(1.0, dt * (want > s_v ? 18 : 12));   // in with the stroke, out as it stops
-					// slow strokes a deep, thick drag; quick ones lighter and wetter
-					Audio::SetLoop("loop_glue", static_cast<float>(std::sqrt(s_v)) * .8f, static_cast<float>(.72 + .3 * s_v));
+					// the brush's sound is its stroke: the paste played as fast as the brush moves (a scrub - slow strokes a
+					// slow, thick drag, quick ones quick and wet), silent the moment it stops
+					const double want = bd.drag && down ? std::min(1.4, sp / 22.0) : 0.0;
+					s_v += (want - s_v) * std::min(1.0, dt * (want > s_v ? 25 : 18));
+					if (s_v < .03) Audio::SetLoop("loop_glue", 0.f);
+					else Audio::SetLoop("loop_glue", static_cast<float>(std::min(1.0, std::sqrt(s_v))) * .8f, static_cast<float>(.45 + .6 * s_v));
 				}
 				bd.brX = hx; bd.brZ = hz;
 				Scene::Place(idBrush, L(hx, bd.drag ? Y0 + .25 : Y0 + 4, hz), {});
