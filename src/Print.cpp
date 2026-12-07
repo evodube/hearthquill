@@ -679,7 +679,7 @@ namespace hq::print
 			g_hideCleared = false; DrawHide();
 			Audio::Play({ "hide_0", .6f, 1.f });
 			Scene::Hide(idShears, false); Scene::Hide(idShearsB, false); bd.shX = HX - OX - 5; bd.shZ = HZ - OZ;
-			Label("Cut the cover from this run's Leather: shears along the chalk line");
+			Label("Cut the cover from this run's Leather: shears along the scored line");
 		}
 		std::pair<double, double> Nearest(double lx, double lz)
 		{
@@ -695,7 +695,7 @@ namespace hq::print
 			const double lx = x - HX, lz = z - HZ;
 			const auto [qx, qz] = Nearest(lx, lz);
 			const double d = std::hypot(lx - qx, lz - qz);
-			if (d > 5) { bd.shX = x; bd.shZ = z; bd.trail.push_back({ 1e9, 1e9 }); Label("Bring the shears to the chalk line"); return; }
+			if (d > 5) { bd.shX = x; bd.shZ = z; bd.trail.push_back({ 1e9, 1e9 }); Label("Bring the shears to the scored line"); return; }
 			const double cx = HX + qx + (lx - qx) * .33, cz = HZ + qz + (lz - qz) * .33;
 			double fx = cx, fz = cz;
 			if (!bd.trail.empty() && bd.trail.back().first < 1e8 && std::hypot(cx - bd.trail.back().first, cz - bd.trail.back().second) <= 4) { fx = bd.trail.back().first; fz = bd.trail.back().second; }
@@ -895,7 +895,7 @@ namespace hq::print
 				else if (bd.drag && down) {
 					CutTo(hx, hz);
 					const double c = CutCoverage();
-					Label(c >= 1 ? "Cut 100%" : "Cut " + std::to_string(std::min(99, (int)std::floor(c * 100))) + "% - follow the chalk all the way round");
+					Label(c >= 1 ? "Cut 100%" : "Cut " + std::to_string(std::min(99, (int)std::floor(c * 100))) + "% - follow the scored line all the way round");
 					if (c >= 1) { bd.drag = false; bd.phase = "cutdone"; FinishCut(); }
 				} else if (!bd.drag) { bd.shX = hx; bd.shZ = hz; }
 				if (released) bd.drag = false;
@@ -997,7 +997,7 @@ namespace hq::print
 			{ "Ink the type", "Roll the ink over the type: <b>hold and drag</b>, any way round. Even it out, don't flood it, then <b>Done</b>." },
 			{ "Lay the paper", "Drag the sheet onto the inked type and let go: lined up, it lies square. <b>Each copy is a sheet of its own.</b>" },
 			{ "Pull the press", "Two pulls. <b>Hold and drag right</b> to haul the bar round, and let go in the <b>gold band</b>." },
-			{ "Bind the book", "Punch the holes (<b>hold and push down</b>), sew them, cut the cover along the chalk, paste it, set the book on and fold the leather over." } };
+			{ "Bind the book", "Punch the holes (<b>hold and push down</b>), sew them, cut the cover along the scored line, paste it, set the book on and fold the leather over." } };
 
 		void StartStep(int i)
 		{
