@@ -205,7 +205,7 @@ namespace hq::overlay
 		void DispatchN(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
 		{
 			const DispatchFn next = g_inner[N];
-			if (t_depth > 0 || N + 1 != g_inner.size()) { next(a_src, a_ev); return; }
+			if (t_depth > 0 || static_cast<std::size_t>(N) + 1 != g_inner.size()) { next(a_src, a_ev); return; }
 			++t_depth;
 			HandleInput(a_ev);
 			if (g_open || g_wantOpen) {
