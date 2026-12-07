@@ -141,6 +141,11 @@ namespace hq::overlay
 				if (keyboard) {
 					const bool typing = g_open && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 					if (down && code == g_menuKey && !typing && !g_lab) {   // the menu key opens and closes the menu
+						// (once a press: a key seen twice - another plugin handing it on again - doesn't close what it opened)
+						static ULONGLONG s_last = 0;
+						const ULONGLONG now = ::GetTickCount64();
+						if (now - s_last < 250) continue;
+						s_last = now;
 						if (g_open || g_wantOpen) Close();
 						else if (!GameMenuBlocks()) Open("desk");
 						continue;
@@ -180,7 +185,9 @@ namespace hq::overlay
 
 		void DispatchHook(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
 		{
-			if (t_depth > 0) { g_dispatch(a_src, a_ev); return; }   // (not reached: see DispatchN)
+			// (an older copy, once we've wrapped again: only the outermost handles keys, whenever it's called - a plugin
+			// between may call on to us later, outside the outer copy's call)
+			if (t_depth > 0 || !g_inner.empty()) { g_dispatch(a_src, a_ev); return; }
 			++t_depth;
 			HandleInput(a_ev);
 			if (g_open || g_wantOpen) {   // the game (and other mods' hotkeys) get nothing while the menu is open
@@ -198,7 +205,7 @@ namespace hq::overlay
 		void DispatchN(RE::BSTEventSource<RE::InputEvent*>* a_src, RE::InputEvent* const* a_ev)
 		{
 			const DispatchFn next = g_inner[N];
-			if (t_depth > 0) { next(a_src, a_ev); return; }
+			if (t_depth > 0 || N + 1 != g_inner.size()) { next(a_src, a_ev); return; }
 			++t_depth;
 			HandleInput(a_ev);
 			if (g_open || g_wantOpen) {
