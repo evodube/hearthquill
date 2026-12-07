@@ -1691,6 +1691,9 @@ namespace Grind
 			if (g_step == 3 && bd.phase == "fold") { h.meter = true; h.n = (float)bd.fold; h.z0 = h.z1 = 1; h.redEnd = false; }
 			if (g_step == 3 && (bd.phase == "tied" || bd.phase == "place" || bd.phase == "pasted" || bd.phase == "cutdone" || bd.phase == "done")) h.meter = false;
 		}
+		// the type's live texture: made as the run starts, but on the session's first run the renderer isn't up yet then
+		// (the mesh's own plain texture showed till the first click redrew it) - made as soon as it can be
+		if (!g_formeTex && g_step == 0) DrawForme(false);
 		for (auto it = g_oldTex.begin(); it != g_oldTex.end();) { if (--it->first <= 0) { it->second->Release(); it = g_oldTex.erase(it); } else ++it; }
 		PlacePress(dt);
 	}
