@@ -270,10 +270,10 @@ namespace hq::sync
 		for (auto& [title, t] : told) {
 			const std::string msg = (t.second.empty() ? std::string("Word spreads") : "Word spreads in " + t.second) + ": " + std::to_string(t.first) +
 				(t.first == 1 ? " reader" : " readers") + " took home \"" + title + "\"";
-			RE::DebugNotification(msg.c_str());
+			RE::SendHUDMessage::ShowHUDMessage(msg.c_str());
 			logger::info("{} (+{:.1f} reputation)", msg, gained);
 		}
-		if (rules::LevelOf(st.xp) > before) RE::DebugNotification(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more").c_str());
+		if (rules::LevelOf(st.xp) > before) RE::SendHUDMessage::ShowHUDMessage(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more").c_str());
 	}
 
 	void InstallSales()
