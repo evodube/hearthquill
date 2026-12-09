@@ -37,7 +37,7 @@ namespace hq::overlay {
 namespace Audio {
 	bool Ready() { return true; } void Play(const Voice&) {} void Take(const std::string&, float, float, float) {} int Count(const std::string&) { return 1; }
 	void SetLoop(const std::string&, float, float) {} bool LoadGame(const std::string&, const char*) { return true; } void StopAll() {}
-	float GetVolume(int) { return .8f; } void SetVolume(int, float, bool) {} void LoadGold() {} void Gold(bool, float) {}
+	float DefaultVolume(int) { return .8f; } float GetVolume(int) { return .8f; } void SetVolume(int, float, bool) {} void LoadGold() {} void Gold(bool, float) {}
 	void SetMuted(bool) {} void SetPaused(bool) {} bool Muted() { return false; } double Now() { return 0; }
 }
 namespace hq::pool { const char* CoverModel(std::uint8_t, std::uint8_t) { return "Clutter\\Books\\BasicBook01.nif"; } }

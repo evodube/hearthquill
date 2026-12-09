@@ -189,11 +189,12 @@ namespace Audio
 			return true;
 		}
 
-		// the Sound tab's sliders (0..1, 80% to start), kept in Hearthquill.ini [Sound]; at 80% a sound plays as loud as
+		// the Sound tab's sliders (0..1; to start: Master 50%, Printing press 70%, the others 80%), kept in Hearthquill.ini [Sound]; at 80% a sound plays as loud as
 		// it was made to (.6 of the bank's level), and turned up to 100% about half again as loud
 		const std::string kIni = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();   // (a bare relative path means C:\\Windows to the profile API)
 		const char*           kGroups[] = { "Master", "Press", "Binding", "Menu" };
-		std::atomic<float>    g_vol[4] = { .8f, .8f, .8f, .8f };
+		constexpr float       kDefault[4] = { .5f, .7f, .8f, .8f };
+		std::atomic<float>    g_vol[4] = { .5f, .7f, .8f, .8f };
 		bool                  g_volRead = false;
 		void ReadVolumes()
 		{
@@ -201,7 +202,7 @@ namespace Audio
 			g_volRead = true;
 			for (int i = 0; i < 4; ++i) {
 				char buf[32]{};
-				GetPrivateProfileStringA("Sound", (std::string("f") + kGroups[i]).c_str(), "0.8", buf, sizeof buf, kIni.c_str());
+				GetPrivateProfileStringA("Sound", (std::string("f") + kGroups[i]).c_str(), std::to_string(kDefault[i]).c_str(), buf, sizeof buf, kIni.c_str());
 				g_vol[i] = std::clamp(static_cast<float>(std::atof(buf)), 0.f, 1.f);
 			}
 		}
@@ -395,6 +396,8 @@ namespace Audio
 			}
 		}
 	}
+
+	float DefaultVolume(int a_group) { return kDefault[std::clamp(a_group, 0, 3)]; }
 
 	float GetVolume(int a_group)
 	{

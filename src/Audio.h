@@ -24,7 +24,8 @@ namespace Audio
 	bool   LoadGame(const std::string& a_name, const char* a_path);
 	void   StopAll();
 	// the Sound tab's sliders: 0 Master, 1 Press (creaks, platen, carriage, paper, roller), 2 Binding (awl, needle, shears,
-	// paste, leather), 3 Menu (coins, pages); 0..1, 80% to start; saved to Hearthquill.ini [Sound] when a_save
+	// paste, leather), 3 Menu (coins, pages); 0..1 (to start: 50%, 70%, 80%, 80%); saved to Hearthquill.ini [Sound] when a_save
+	float  DefaultVolume(int a_group);
 	float  GetVolume(int a_group);
 	void   SetVolume(int a_group, float a_volume, bool a_save);
 	void   LoadGold();   // the game's coin sounds read from its archive into the bank (at data loaded, on the main thread)

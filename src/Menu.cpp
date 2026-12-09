@@ -480,7 +480,8 @@ namespace hq::menu
 				ImGui::SameLine();
 				if (Btn("Test")) { if (g == 3) Audio::Gold(true); else Audio::Take(kTest[g], .8f, .04f); }
 				ImGui::SameLine();
-				if (Btn("Reset", false, v != 80)) { Audio::SetVolume(g, .8f, true); }
+				const int def = static_cast<int>(std::lround(Audio::DefaultVolume(g) * 100));
+				if (Btn("Reset", false, v != def)) { Audio::SetVolume(g, Audio::DefaultVolume(g), true); }
 				ImGui::SetCursorPosY(y + h);
 				if (g < 3) {
 					ImGui::Dummy({ 0, 4 });
