@@ -65,8 +65,9 @@ namespace hq::rules
 		return r * (g == Grade::Fine ? 1.25 : g == Grade::Smudged ? .3 : 1.0);
 	}
 
-	// Speech XP when a copy is read: more as the author's name carries (level 0-9: 2 to 11 a copy), by the copy's grade
-	inline double ReadSpeechXp(int level, Grade g) { return (2.0 + level) * (g == Grade::Fine ? 1.25 : g == Grade::Smudged ? .5 : 1.0); }
+	// Speech XP when a copy is read: as much as selling it (the game's own barter XP is the gold), x1 at the first
+	// level up to x2 at the top
+	inline double ReadSpeechXp(int level, double copyValue) { return copyValue * (1.0 + level / 9.0); }
 	// each title sells 3 + level copies a week at full price, then -20% per extra copy, down to 30%
 	inline int    WeekLimit(int level) { return 3 + level; }
 	inline double SaleFactor(int soldThisWeek, int level)

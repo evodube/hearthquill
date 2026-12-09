@@ -260,7 +260,7 @@ namespace hq::sync
 			const double full = rep;
 			rep = std::clamp(rules::kTitleRep - had, 0.0, rep);
 			// Speech XP for each copy read, while the title still has readers to win over (none once it's at its cap)
-			if (full > 0) speech += n * rules::ReadSpeechXp(before, g) * (rep / full);
+			if (full > 0) speech += n * rules::ReadSpeechXp(before, static_cast<double>(book->value)) * (rep / full);
 			page["titleRep"][b.title] = had + rep;
 			gained += rep;
 			auto& t = told[b.title]; t.first += n; if (t.second.empty()) t.second = r.value("where", "");
