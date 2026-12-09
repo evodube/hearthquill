@@ -4,6 +4,8 @@
                                        are restored per save by the SKSE plugin from the co-save)
   0xA00        HQ_PressActivator       ACTI, meshes\\Hearthquill\\HQ_Press.nif
   0xA01-0xA04  HQ_InkRoller, HQ_Awl, HQ_Needle, HQ_PasteBrush   STAT props for the print minigame
+  0xB00-0xB2C  HQ_CoverArt_<cover>_<dye>  STAT inventory art (book menu + inventory) for each dyed cover:
+                                       0xB00 + cover * 5 + (dye - 1), covers and dyes in BookPool.cpp's order
 
 Form IDs are fixed: the DLL looks them up by these local IDs, so never renumber them."""
 import os, struct, sys
@@ -17,6 +19,10 @@ BOOK_BASE = 0x800
 PRESS_ID = 0xA00
 PROPS = [('HQ_InkRoller', 'HQ_InkRoller.nif'), ('HQ_Awl', 'HQ_Awl.nif'), ('HQ_Needle', 'HQ_Needle.nif'), ('HQ_PasteBrush', 'HQ_PasteBrush.nif')]
 VENDOR_ITEM_BOOK = 0x000937A2          # Skyrim.esm keyword VendorItemBook: merchants that buy books (937A5 is the spell tomes')
+COVER_ART = 0xB00
+COVER_IDS = ['basicbook01', 'book02lowpoly02', 'book02lowpoly', 'basicbook03', 'basicbook04', 'basicbook05', 'basicbook06',
+             'basicbook07', 'book02mg03lowpoly']
+DYE_IDS = ['oxblood', 'forest', 'midnight', 'ebony', 'saddle']
 DEFAULT_COVER = 'Clutter\\Books\\BasicBook01.nif'
 MASTER = 'Skyrim.esm'
 
@@ -73,6 +79,12 @@ def main():
     recs['STAT'] = [record('STAT', fid(PRESS_ID + 1 + k), [
         sub('EDID', z(ed)), sub('OBND', obnd_from_nif(os.path.join(mesh, nif))),
         sub('MODL', z('Hearthquill\\' + nif)), sub('DNAM', struct.pack('<fI', 90.0, 0))]) for k, (ed, nif) in enumerate(PROPS)]
+    for c, cid in enumerate(COVER_IDS):
+        for d, dye in enumerate(DYE_IDS):
+            nif = f'Covers\\Inv\\{cid}_{dye}.nif'
+            recs['STAT'].append(record('STAT', fid(COVER_ART + c * 5 + d), [
+                sub('EDID', z(f'HQ_CoverArt_{cid}_{dye}')), sub('OBND', obnd_from_nif(os.path.join(mesh, 'Covers', 'Inv', f'{cid}_{dye}.nif'))),
+                sub('MODL', z('Hearthquill\\' + nif)), sub('DNAM', struct.pack('<fI', 90.0, 0))]))
     order = ['STAT', 'ACTI', 'BOOK']                                  # vanilla top-level group order
     nrec = sum(len(v) for v in recs.values()) + len(recs)
     tes4 = record('TES4', 0, [

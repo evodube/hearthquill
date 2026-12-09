@@ -52,7 +52,25 @@ namespace hq::pool
 			}
 		}
 
-		RE::TESObjectSTAT* ArtFor(std::uint8_t cover) { return g_art[cover < g_art.size() ? cover : 0]; }
+		// a dyed cover's own inventory art: Hearthquill.esp's STAT 0xB00 + cover * 5 + (dye - 1) (esp/gen_esp.py), the
+		// vanilla inventory mesh with the dyed cover texture
+		std::array<std::array<RE::TESObjectSTAT*, kDyes.size()>, kCovers.size()> g_dyedArt{};
+
+		void FindDyedArt(RE::TESDataHandler* dh)
+		{
+			int n = 0;
+			for (std::size_t c = 0; c < kCovers.size(); ++c)
+				for (std::size_t d = 1; d < kDyes.size(); ++d)
+					if ((g_dyedArt[c][d] = dh->LookupForm<RE::TESObjectSTAT>(static_cast<RE::FormID>(0xB00 + c * 5 + (d - 1)), kPlugin))) ++n;
+			logger::info("dyed inventory art: {} of {}", n, kCovers.size() * (kDyes.size() - 1));
+		}
+
+		RE::TESObjectSTAT* ArtFor(std::uint8_t cover, std::uint8_t dye = 0)
+		{
+			cover = cover < g_art.size() ? cover : 0;
+			if (dye > 0 && dye < kDyes.size() && g_dyedArt[cover][dye]) return g_dyedArt[cover][dye];
+			return g_art[cover];
+		}
 	}
 
 	bool Init()
@@ -75,6 +93,7 @@ namespace hq::pool
 			else if (id == "VendorItemSpellTome") tome = k;
 		}
 		FindArt(dh);
+		FindDyedArt(dh);
 		for (auto* f : g_forms) {
 			f->inventoryModel = ArtFor(0);
 			if (tome) f->RemoveKeyword(tome);
@@ -142,7 +161,7 @@ namespace hq::pool
 			const std::string name = g == rules::Grade::Good ? b.title : b.title + " (" + rules::GradeName(g) + ")";
 			form->fullName = name.c_str();
 			form->SetModel(CoverModel(b.cover, b.dye));
-			if (auto* art = ArtFor(b.cover)) form->inventoryModel = art;
+			if (auto* art = ArtFor(b.cover, b.dye)) form->inventoryModel = art;
 			form->value = static_cast<std::int32_t>(std::max<long long>(1, rules::JsRound(static_cast<double>(rules::BookValue(vis, level, g)) * sat)));
 		}
 	}
