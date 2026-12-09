@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearthquill</title>
+<!-- Hearthquill - write, bind, print and sell your own books. GPL-3.0.
+     The writing desk's menu, drawn by Magelight UI in the Dear Diary look. Hearthquill.dll boots it with the save's
+     state (hqBoot), the numbers it works out itself (hqMeta) and the player's language (hqLang); the page saves its state
+     back with magelight.send('hq', json) and asks for the rest with magelight.send('ui', json) (src/WebMenu.cpp). -->
+<link rel="stylesheet" href="menu.css">
+</head>
+<body>
+<div id="backdrop"></div>
+<div id="stage">
+	<div class="frame" id="frame">
+		<div class="corner tl"><svg viewBox="0 0 30 30"><path d="M2 28 V2 H28" fill="none" stroke="#9a7250" stroke-width="1.6"/><path d="M6 24 V6 H24" fill="none" stroke="#4a1810" stroke-width="3"/><circle cx="2.5" cy="2.5" r="2.2" fill="#a3241a"/></svg></div>
+		<div class="corner tr"><svg viewBox="0 0 30 30"><path d="M2 28 V2 H28" fill="none" stroke="#9a7250" stroke-width="1.6"/><path d="M6 24 V6 H24" fill="none" stroke="#4a1810" stroke-width="3"/><circle cx="2.5" cy="2.5" r="2.2" fill="#a3241a"/></svg></div>
+		<div class="corner bl"><svg viewBox="0 0 30 30"><path d="M2 28 V2 H28" fill="none" stroke="#9a7250" stroke-width="1.6"/><path d="M6 24 V6 H24" fill="none" stroke="#4a1810" stroke-width="3"/><circle cx="2.5" cy="2.5" r="2.2" fill="#a3241a"/></svg></div>
+		<div class="corner br"><svg viewBox="0 0 30 30"><path d="M2 28 V2 H28" fill="none" stroke="#9a7250" stroke-width="1.6"/><path d="M6 24 V6 H24" fill="none" stroke="#4a1810" stroke-width="3"/><circle cx="2.5" cy="2.5" r="2.2" fill="#a3241a"/></svg></div>
+		<header class="top" id="top"></header>
+		<nav class="tabs" id="tabs"></nav>
+		<div class="content" id="content"></div>
+	</div>
+	<div id="toast" class="toast"></div>
+	<div id="reader" class="reader" hidden></div>
+	<div id="pop"></div>
+</div>
+<div id="measure"><div class="page" id="meas"></div></div>
+<script src="menu.js"></script>
+</body>
+</html>
