@@ -481,6 +481,8 @@ namespace hq::menu
 				else if (Btn(T("Change"))) overlay::StartBind();
 				ImGui::SameLine();
 				if (Btn(T("Reset"), false, !binding && overlay::GetMenuKey() != 0x40)) overlay::SaveMenuKey(0x40);
+				ImGui::SameLine();
+				if (Btn(T("Unbind"), false, !binding && overlay::GetMenuKey() != 0)) overlay::SaveMenuKey(0);
 			}
 			ImGui::Dummy({ 0, 18 });
 			Section(T("Sound"), nullptr, true);

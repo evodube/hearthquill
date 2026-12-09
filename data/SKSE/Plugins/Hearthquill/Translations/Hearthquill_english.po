@@ -110,7 +110,7 @@ msgstr ""
 msgid "Library"
 msgstr ""
 
-#: src/Menu.cpp:38 src/Menu.cpp:643 data/Magelight/Hearthquill/views/menu/menu.js:46
+#: src/Menu.cpp:38 src/Menu.cpp:645 data/Magelight/Hearthquill/views/menu/menu.js:46
 msgid "Print"
 msgstr ""
 
@@ -138,7 +138,7 @@ msgstr ""
 msgid "%s / %s characters  ·  %s words"
 msgstr ""
 
-#: src/Menu.cpp:306 src/Menu.cpp:309 data/Magelight/Hearthquill/views/menu/menu.js:623
+#: src/Menu.cpp:306 src/Menu.cpp:309 data/Magelight/Hearthquill/views/menu/menu.js:631
 msgid "Nothing to save yet."
 msgstr ""
 
@@ -238,331 +238,335 @@ msgstr ""
 msgid "Change"
 msgstr ""
 
-#: src/Menu.cpp:483 src/Menu.cpp:515 src/Menu.cpp:520
+#: src/Menu.cpp:483 src/Menu.cpp:517 src/Menu.cpp:522
 msgid "Reset"
 msgstr ""
 
-#: src/Menu.cpp:486 data/Magelight/Hearthquill/views/menu/menu.js:598
+#: src/Menu.cpp:485 data/Magelight/Hearthquill/views/menu/menu.js:598
+msgid "Unbind"
+msgstr ""
+
+#: src/Menu.cpp:488 data/Magelight/Hearthquill/views/menu/menu.js:606
 msgid "Sound"
 msgstr ""
 
-#: src/Menu.cpp:487 data/Magelight/Hearthquill/views/menu/menu.js:598
+#: src/Menu.cpp:489 data/Magelight/Hearthquill/views/menu/menu.js:606
 msgid "How loud Hearthquill's own sounds are. The game's volume settings don't touch these."
 msgstr ""
 
-#: src/Menu.cpp:489 src/SmfPage.cpp:36 data/Magelight/Hearthquill/views/menu/menu.js:590
+#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:590
 msgid "Master"
 msgstr ""
 
-#: src/Menu.cpp:489 src/SmfPage.cpp:36 data/Magelight/Hearthquill/views/menu/menu.js:590
+#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:590
 msgid "Printing press"
 msgstr ""
 
-#: src/Menu.cpp:489 src/SmfPage.cpp:36 data/Magelight/Hearthquill/views/menu/menu.js:591
+#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:591
 msgid "Binding bench"
 msgstr ""
 
-#: src/Menu.cpp:489 src/SmfPage.cpp:36 data/Magelight/Hearthquill/views/menu/menu.js:591
+#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:591
 msgid "Shop and reader"
 msgstr ""
 
-#: src/Menu.cpp:490 data/Magelight/Hearthquill/views/menu/menu.js:590
+#: src/Menu.cpp:492 data/Magelight/Hearthquill/views/menu/menu.js:590
 msgid "Everything below"
 msgstr ""
 
-#: src/Menu.cpp:491 data/Magelight/Hearthquill/views/menu/menu.js:590
+#: src/Menu.cpp:493 data/Magelight/Hearthquill/views/menu/menu.js:590
 msgid "The press's creaks and thud, the carriage, the paper, the ink roller"
 msgstr ""
 
-#: src/Menu.cpp:492 data/Magelight/Hearthquill/views/menu/menu.js:591
+#: src/Menu.cpp:494 data/Magelight/Hearthquill/views/menu/menu.js:591
 msgid "The awl, needle and thread, the shears, the paste brush, the leather"
 msgstr ""
 
-#: src/Menu.cpp:493 data/Magelight/Hearthquill/views/menu/menu.js:591
+#: src/Menu.cpp:495 data/Magelight/Hearthquill/views/menu/menu.js:591
 msgid "Coins when buying and selling, opening a book, turning its pages"
 msgstr ""
 
-#: src/Menu.cpp:512 src/Menu.cpp:520
+#: src/Menu.cpp:514 src/Menu.cpp:522
 msgid "Test"
 msgstr ""
 
-#: src/Menu.cpp:563 data/Magelight/Hearthquill/views/menu/menu.js:469
+#: src/Menu.cpp:565 data/Magelight/Hearthquill/views/menu/menu.js:469
 msgid "Book slots  %d / %d"
 msgstr ""
 
-#: src/Menu.cpp:564 data/Magelight/Hearthquill/views/menu/menu.js:469
+#: src/Menu.cpp:566 data/Magelight/Hearthquill/views/menu/menu.js:469
 msgid "Drafts"
 msgstr ""
 
-#: src/Menu.cpp:566 data/Magelight/Hearthquill/views/menu/menu.js:470
+#: src/Menu.cpp:568 data/Magelight/Hearthquill/views/menu/menu.js:470
 msgid "Saved books you're still writing. Drafts don't use a book slot until you bind them."
 msgstr ""
 
-#: src/Menu.cpp:568 data/Magelight/Hearthquill/views/menu/menu.js:471
+#: src/Menu.cpp:570 data/Magelight/Hearthquill/views/menu/menu.js:471
 msgid "No saved drafts. Use Save book on the writing desk."
 msgstr ""
 
-#: src/Menu.cpp:581 data/Magelight/Hearthquill/views/menu/menu.js:476
+#: src/Menu.cpp:583 data/Magelight/Hearthquill/views/menu/menu.js:476
 msgid "(no text yet)"
 msgstr ""
 
-#: src/Menu.cpp:583 data/Magelight/Hearthquill/views/menu/menu.js:477 data/Magelight/Hearthquill/views/menu/menu.js:490
+#: src/Menu.cpp:585 data/Magelight/Hearthquill/views/menu/menu.js:477 data/Magelight/Hearthquill/views/menu/menu.js:490
 msgid "%s characters"
 msgstr ""
 
-#: src/Menu.cpp:584 data/Magelight/Hearthquill/views/menu/menu.js:477
+#: src/Menu.cpp:586 data/Magelight/Hearthquill/views/menu/menu.js:477
 msgid "· on the desk"
 msgstr ""
 
-#: src/Menu.cpp:586 data/Magelight/Hearthquill/views/menu/menu.js:478
+#: src/Menu.cpp:588 data/Magelight/Hearthquill/views/menu/menu.js:478
 msgid "Open"
 msgstr ""
 
-#: src/Menu.cpp:593 src/Menu.cpp:647 data/Magelight/Hearthquill/views/menu/menu.js:479
+#: src/Menu.cpp:595 src/Menu.cpp:649 data/Magelight/Hearthquill/views/menu/menu.js:479
 msgid "Delete? Yes"
 msgstr ""
 
-#: src/Menu.cpp:593 src/Menu.cpp:647 data/Magelight/Hearthquill/views/menu/menu.js:479
+#: src/Menu.cpp:595 src/Menu.cpp:649 data/Magelight/Hearthquill/views/menu/menu.js:479
 msgid "Delete"
 msgstr ""
 
-#: src/Menu.cpp:603 data/Magelight/Hearthquill/views/menu/menu.js:637
+#: src/Menu.cpp:605 data/Magelight/Hearthquill/views/menu/menu.js:645
 msgid "Deleted the draft \"%s\""
 msgstr ""
 
-#: src/Menu.cpp:605 data/Magelight/Hearthquill/views/menu/menu.js:483
+#: src/Menu.cpp:607 data/Magelight/Hearthquill/views/menu/menu.js:483
 msgid "Bound books"
 msgstr ""
 
-#: src/Menu.cpp:606 data/Magelight/Hearthquill/views/menu/menu.js:484
+#: src/Menu.cpp:608 data/Magelight/Hearthquill/views/menu/menu.js:484
 msgid "No bound books yet. Write one on the desk, then bind its cover."
 msgstr ""
 
-#: src/Menu.cpp:627 data/Magelight/Hearthquill/views/menu/menu.js:491
+#: src/Menu.cpp:629 data/Magelight/Hearthquill/views/menu/menu.js:491
 msgid "Worth %sg a copy"
 msgstr ""
 
-#: src/Menu.cpp:630 data/Magelight/Hearthquill/views/menu/menu.js:492
+#: src/Menu.cpp:632 data/Magelight/Hearthquill/views/menu/menu.js:492
 msgid "Craft: %s"
 msgstr ""
 
-#: src/Menu.cpp:631 data/Magelight/Hearthquill/views/menu/menu.js:492
+#: src/Menu.cpp:633 data/Magelight/Hearthquill/views/menu/menu.js:492
 msgid "What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing."
 msgstr ""
 
-#: src/Menu.cpp:634 data/Magelight/Hearthquill/views/menu/menu.js:493
+#: src/Menu.cpp:636 data/Magelight/Hearthquill/views/menu/menu.js:493
 msgid "Reputation %d / %d"
 msgstr ""
 
-#: src/Menu.cpp:641 data/Magelight/Hearthquill/views/menu/menu.js:494
+#: src/Menu.cpp:643 data/Magelight/Hearthquill/views/menu/menu.js:494
 msgid "Read"
 msgstr ""
 
-#: src/Menu.cpp:650 data/Magelight/Hearthquill/views/menu/menu.js:495
+#: src/Menu.cpp:652 data/Magelight/Hearthquill/views/menu/menu.js:495
 msgid "Delete this book: its copies in your pack go too"
 msgstr ""
 
-#: src/Menu.cpp:671 data/Magelight/Hearthquill/views/menu/menu.js:527
+#: src/Menu.cpp:673 data/Magelight/Hearthquill/views/menu/menu.js:527
 msgid "Deleted \"%s\""
 msgstr ""
 
-#: src/Menu.cpp:674 data/Magelight/Hearthquill/views/menu/menu.js:500
+#: src/Menu.cpp:676 data/Magelight/Hearthquill/views/menu/menu.js:500
 msgid "Printed copies in your pack"
 msgstr ""
 
-#: src/Menu.cpp:675 data/Magelight/Hearthquill/views/menu/menu.js:501
+#: src/Menu.cpp:677 data/Magelight/Hearthquill/views/menu/menu.js:501
 msgid "Sell them to any merchant who buys books: general goods traders, court wizards, the College's librarian, Khajiit caravans. A day after you sell them, townsfolk have bought and read them: that's where reputation comes from, more for well-written books and Fine copies, little for Smudged ones, and at most 25 from any one title. Each title sells at full price for the first few copies a week, then for less, so writing new books pays better than flooding one."
 msgstr ""
 
-#: src/Menu.cpp:679 data/Magelight/Hearthquill/views/menu/menu.js:503
+#: src/Menu.cpp:681 data/Magelight/Hearthquill/views/menu/menu.js:503
 msgid "On merchants' shelves: %d %s, waiting for readers"
 msgstr ""
 
-#: src/Menu.cpp:679 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:503
+#: src/Menu.cpp:681 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:503
 msgid "copy"
 msgstr ""
 
-#: src/Menu.cpp:679 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:503
+#: src/Menu.cpp:681 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:503
 msgid "copies"
 msgstr ""
 
-#: src/Menu.cpp:682 data/Magelight/Hearthquill/views/menu/menu.js:504
+#: src/Menu.cpp:684 data/Magelight/Hearthquill/views/menu/menu.js:504
 msgid "None in your pack."
 msgstr ""
 
-#: src/Menu.cpp:684 src/Menu.cpp:739 data/Magelight/Hearthquill/views/menu/menu.js:506
+#: src/Menu.cpp:686 src/Menu.cpp:741 data/Magelight/Hearthquill/views/menu/menu.js:506
 msgid "Book"
 msgstr ""
 
-#: src/Menu.cpp:685 data/Magelight/Hearthquill/views/menu/menu.js:506
+#: src/Menu.cpp:687 data/Magelight/Hearthquill/views/menu/menu.js:506
 msgid "Grade"
 msgstr ""
 
-#: src/Menu.cpp:686 data/Magelight/Hearthquill/views/menu/menu.js:506
+#: src/Menu.cpp:688 data/Magelight/Hearthquill/views/menu/menu.js:506
 msgid "Worth a copy"
 msgstr ""
 
-#: src/Menu.cpp:687 data/Magelight/Hearthquill/views/menu/menu.js:506
+#: src/Menu.cpp:689 data/Magelight/Hearthquill/views/menu/menu.js:506
 msgid "In your pack"
 msgstr ""
 
-#: src/Menu.cpp:701 data/Magelight/Hearthquill/views/menu/menu.js:511
+#: src/Menu.cpp:703 data/Magelight/Hearthquill/views/menu/menu.js:511
 msgid "(market %d%%)"
 msgstr ""
 
-#: src/Menu.cpp:716 data/Magelight/Hearthquill/views/menu/menu.js:534
+#: src/Menu.cpp:718 data/Magelight/Hearthquill/views/menu/menu.js:534
 msgid "No press yet"
 msgstr ""
 
-#: src/Menu.cpp:717 data/Magelight/Hearthquill/views/menu/menu.js:535
+#: src/Menu.cpp:719 data/Magelight/Hearthquill/views/menu/menu.js:535
 msgid "Printing copies takes a printing press. Buy one and print from here, any time the menu is open."
 msgstr ""
 
-#: src/Menu.cpp:719 data/Magelight/Hearthquill/views/menu/menu.js:536
+#: src/Menu.cpp:721 data/Magelight/Hearthquill/views/menu/menu.js:536
 msgid "Buy a printing press, 1,000g"
 msgstr ""
 
-#: src/Menu.cpp:720 data/Magelight/Hearthquill/views/menu/menu.js:647
+#: src/Menu.cpp:722 data/Magelight/Hearthquill/views/menu/menu.js:655
 msgid "You need 1,000 gold."
 msgstr ""
 
-#: src/Menu.cpp:721 data/Magelight/Hearthquill/views/menu/menu.js:648
+#: src/Menu.cpp:723 data/Magelight/Hearthquill/views/menu/menu.js:656
 msgid "You bought a printing press"
 msgstr ""
 
-#: src/Menu.cpp:729 src/Menu.cpp:737 data/Magelight/Hearthquill/views/menu/menu.js:539
+#: src/Menu.cpp:731 src/Menu.cpp:739 data/Magelight/Hearthquill/views/menu/menu.js:539
 msgid "Print run"
 msgstr ""
 
-#: src/Menu.cpp:730 data/Magelight/Hearthquill/views/menu/menu.js:539
+#: src/Menu.cpp:732 data/Magelight/Hearthquill/views/menu/menu.js:539
 msgid "Bind a book first: only bound books can be printed."
 msgstr ""
 
-#: src/Menu.cpp:747 data/Magelight/Hearthquill/views/menu/menu.js:553
+#: src/Menu.cpp:749 data/Magelight/Hearthquill/views/menu/menu.js:553
 msgid "%s characters  ·  %d pages  ·  %s"
 msgstr ""
 
-#: src/Menu.cpp:751 data/Magelight/Hearthquill/views/menu/menu.js:554
+#: src/Menu.cpp:753 data/Magelight/Hearthquill/views/menu/menu.js:554
 msgid "Copies"
 msgstr ""
 
-#: src/Menu.cpp:764 data/Magelight/Hearthquill/views/menu/menu.js:555
+#: src/Menu.cpp:766 data/Magelight/Hearthquill/views/menu/menu.js:555
 msgid "one sheet and one of each material a copy"
 msgstr ""
 
-#: src/Menu.cpp:771 data/Magelight/Hearthquill/views/menu/menu.js:556
+#: src/Menu.cpp:773 data/Magelight/Hearthquill/views/menu/menu.js:556
 msgid "Material"
 msgstr ""
 
-#: src/Menu.cpp:772 data/Magelight/Hearthquill/views/menu/menu.js:556
+#: src/Menu.cpp:774 data/Magelight/Hearthquill/views/menu/menu.js:556
 msgid "Need"
 msgstr ""
 
-#: src/Menu.cpp:773 data/Magelight/Hearthquill/views/menu/menu.js:556
+#: src/Menu.cpp:775 data/Magelight/Hearthquill/views/menu/menu.js:556
 msgid "Have"
 msgstr ""
 
-#: src/Menu.cpp:789 data/Magelight/Hearthquill/views/menu/menu.js:547
+#: src/Menu.cpp:791 data/Magelight/Hearthquill/views/menu/menu.js:547
 msgid "Buy %d (%dg)"
 msgstr ""
 
-#: src/Menu.cpp:790 data/Magelight/Hearthquill/views/menu/menu.js:656
+#: src/Menu.cpp:792 data/Magelight/Hearthquill/views/menu/menu.js:664
 msgid "Not enough gold."
 msgstr ""
 
-#: src/Menu.cpp:807 data/Magelight/Hearthquill/views/menu/menu.js:557
+#: src/Menu.cpp:809 data/Magelight/Hearthquill/views/menu/menu.js:557
 msgid "Fine  +10%"
 msgstr ""
 
-#: src/Menu.cpp:807 src/Print.cpp:1587 src/Rules.h:31
+#: src/Menu.cpp:809 src/Print.cpp:1587 src/Rules.h:31
 msgid "Good"
 msgstr ""
 
-#: src/Menu.cpp:807 data/Magelight/Hearthquill/views/menu/menu.js:557
+#: src/Menu.cpp:809 data/Magelight/Hearthquill/views/menu/menu.js:557
 msgid "Smudged  -15%"
 msgstr ""
 
-#: src/Menu.cpp:810 src/Menu.cpp:932 data/Magelight/Hearthquill/views/menu/menu.js:558
+#: src/Menu.cpp:812 src/Menu.cpp:934 data/Magelight/Hearthquill/views/menu/menu.js:558
 msgid "%s gold"
 msgstr ""
 
-#: src/Menu.cpp:817 data/Magelight/Hearthquill/views/menu/menu.js:559
+#: src/Menu.cpp:819 data/Magelight/Hearthquill/views/menu/menu.js:559
 msgid "A copy's worth by its grade. Materials come to about %.0fg a copy (%d%% of a Good copy)."
 msgstr ""
 
-#: src/Menu.cpp:821 data/Magelight/Hearthquill/views/menu/menu.js:560
+#: src/Menu.cpp:823 data/Magelight/Hearthquill/views/menu/menu.js:560
 msgid "Start printing"
 msgstr ""
 
-#: src/Menu.cpp:828 data/Magelight/Hearthquill/views/menu/menu.js:448 data/Magelight/Hearthquill/views/menu/menu.js:561
+#: src/Menu.cpp:830 data/Magelight/Hearthquill/views/menu/menu.js:448 data/Magelight/Hearthquill/views/menu/menu.js:561
 msgid "A book needs at least %d characters before it's worth printing."
 msgstr ""
 
-#: src/Menu.cpp:829 data/Magelight/Hearthquill/views/menu/menu.js:561
+#: src/Menu.cpp:831 data/Magelight/Hearthquill/views/menu/menu.js:561
 msgid "You need more materials. Buy what's missing above (at vanilla item value)."
 msgstr ""
 
-#: src/Menu.cpp:840 data/Magelight/Hearthquill/views/menu/menu.js:568
+#: src/Menu.cpp:842 data/Magelight/Hearthquill/views/menu/menu.js:568
 msgid "The press is ready"
 msgstr ""
 
-#: src/Menu.cpp:841 data/Magelight/Hearthquill/views/menu/menu.js:568
+#: src/Menu.cpp:843 data/Magelight/Hearthquill/views/menu/menu.js:568
 msgid "Pick a book and how many copies, then start printing. A run is four steps at the press, and how well you do each sets the copies' grade."
 msgstr ""
 
-#: src/Menu.cpp:844 src/Print.cpp:1042 data/Magelight/Hearthquill/views/menu/menu.js:569
+#: src/Menu.cpp:846 src/Print.cpp:1042 data/Magelight/Hearthquill/views/menu/menu.js:569
 msgid "Ink the type"
 msgstr ""
 
-#: src/Menu.cpp:844 data/Magelight/Hearthquill/views/menu/menu.js:569
+#: src/Menu.cpp:846 data/Magelight/Hearthquill/views/menu/menu.js:569
 msgid "Roll ink over the raised type. Even it out, don't flood it: badly inked type smudges every copy."
 msgstr ""
 
-#: src/Menu.cpp:845 src/Print.cpp:1043 data/Magelight/Hearthquill/views/menu/menu.js:570
+#: src/Menu.cpp:847 src/Print.cpp:1043 data/Magelight/Hearthquill/views/menu/menu.js:570
 msgid "Lay the paper"
 msgstr ""
 
-#: src/Menu.cpp:845 data/Magelight/Hearthquill/views/menu/menu.js:570
+#: src/Menu.cpp:847 data/Magelight/Hearthquill/views/menu/menu.js:570
 msgid "Set a sheet on the inked type, square to it. Each copy is a sheet of its own."
 msgstr ""
 
-#: src/Menu.cpp:846 src/Print.cpp:1044 data/Magelight/Hearthquill/views/menu/menu.js:571
+#: src/Menu.cpp:848 src/Print.cpp:1044 data/Magelight/Hearthquill/views/menu/menu.js:571
 msgid "Pull the press"
 msgstr ""
 
-#: src/Menu.cpp:846 data/Magelight/Hearthquill/views/menu/menu.js:571
+#: src/Menu.cpp:848 data/Magelight/Hearthquill/views/menu/menu.js:571
 msgid "Haul the bar round and let go in the gold band, twice."
 msgstr ""
 
-#: src/Menu.cpp:847 src/Print.cpp:1045 data/Magelight/Hearthquill/views/menu/menu.js:572
+#: src/Menu.cpp:849 src/Print.cpp:1045 data/Magelight/Hearthquill/views/menu/menu.js:572
 msgid "Bind the book"
 msgstr ""
 
-#: src/Menu.cpp:847 data/Magelight/Hearthquill/views/menu/menu.js:572
+#: src/Menu.cpp:849 data/Magelight/Hearthquill/views/menu/menu.js:572
 msgid "Punch the holes, sew them, cut the cover along the scored line, paste it, set the book on and fold the leather over."
 msgstr ""
 
-#: src/Menu.cpp:868 data/Magelight/Hearthquill/views/menu/menu.js:577
+#: src/Menu.cpp:870 data/Magelight/Hearthquill/views/menu/menu.js:577
 msgid "Press model: \"Colonial Printing Press\" by morzenmebs, CC BY 4.0, reduced, split into working parts and retextured. Ink roller, binding tools and hide made for this mod. Book covers and leather texture are vanilla Skyrim."
 msgstr ""
 
-#: src/Menu.cpp:926 data/Magelight/Hearthquill/views/menu/menu.js:196
+#: src/Menu.cpp:928 data/Magelight/Hearthquill/views/menu/menu.js:196
 msgid "Write, bind, print and sell your own books"
 msgstr ""
 
-#: src/Menu.cpp:931
+#: src/Menu.cpp:933
 msgid "%s  ·  level %d"
 msgstr ""
 
-#: src/Menu.cpp:944 data/Magelight/Hearthquill/views/menu/menu.js:198
+#: src/Menu.cpp:946 data/Magelight/Hearthquill/views/menu/menu.js:198
 msgid "The highest reputation there is."
 msgstr ""
 
-#: src/Menu.cpp:945 data/Magelight/Hearthquill/views/menu/menu.js:198
+#: src/Menu.cpp:947 data/Magelight/Hearthquill/views/menu/menu.js:198
 msgid "%d / %d reputation to %s"
 msgstr ""
 
-#: src/Menu.cpp:972
+#: src/Menu.cpp:974
 msgid "Opening your books..."
 msgstr ""
 
@@ -994,11 +998,11 @@ msgstr ""
 msgid "Leather"
 msgstr ""
 
-#: src/SmfPage.cpp:49 data/Magelight/Hearthquill/views/menu/menu.js:605
+#: src/SmfPage.cpp:52 data/Magelight/Hearthquill/views/menu/menu.js:613
 msgid "%s: %d texts translated"
 msgstr ""
 
-#: src/SmfPage.cpp:50 data/Magelight/Hearthquill/views/menu/menu.js:605
+#: src/SmfPage.cpp:53 data/Magelight/Hearthquill/views/menu/menu.js:613
 msgid "%s: no translation file, Hearthquill is in English"
 msgstr ""
 
@@ -1054,15 +1058,39 @@ msgstr ""
 msgid "Reading it over..."
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:604
+#: data/Magelight/Hearthquill/views/menu/menu.js:599
+msgid "No key: open the menu from Hearthhub, SKSE Menu Framework or the press."
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:600
+msgid "Size"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:601
+msgid "Interface size"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:601
+msgid "The whole menu, larger or smaller on your screen"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:601
+msgid "Text size"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:601
+msgid "The menu's words, larger or smaller (the book's own pages keep the game's size)"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:612
 msgid "Language"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:606
+#: data/Magelight/Hearthquill/views/menu/menu.js:614
 msgid "Translations go in Data\\SKSE\\Plugins\\Hearthquill\\Translations as Hearthquill_<language>.po (Hearthquill_english.po there is the template)."
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:687
+#: data/Magelight/Hearthquill/views/menu/menu.js:710
 msgid "The menu now opens with %s"
 msgstr ""
 

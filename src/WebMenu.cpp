@@ -30,6 +30,18 @@ namespace hq::webmenu
 		std::string              g_tab = "desk", g_result;
 		struct Run { int book = -1, n = 0, pages = 0; } g_run;   // a print run asked for: it starts once the page is shut
 
+		// the page's size (Settings: Interface size, Text size), Hearthquill.ini [General] fUIScale / fFontScale
+		std::string IniPath() { return (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string(); }
+		float IniFloat(const char* key, float def, float lo, float hi)
+		{
+			char buf[32]{};
+			GetPrivateProfileStringA("General", key, "", buf, sizeof buf, IniPath().c_str());
+			char* end = nullptr;
+			const float v = std::strtof(buf, &end);
+			return end && end != buf ? std::clamp(v, lo, hi) : def;
+		}
+		void IniWrite(const char* key, float v) { char b[16]; std::snprintf(b, sizeof b, "%.2f", v); WritePrivateProfileStringA("General", key, b, IniPath().c_str()); }
+
 		bool Host(std::uint32_t v) { return g_api && g_api->hostVersionNumber >= v; }
 		void Call(const char* fn, const std::string& arg) { if (g_api && g_view) g_api->InteropCall(g_view, fn, arg.c_str()); }
 
@@ -89,6 +101,8 @@ namespace hq::webmenu
 			json vols = json::array(), defs = json::array();
 			for (int g = 0; g < 4; ++g) { vols.push_back(Audio::GetVolume(g)); defs.push_back(Audio::DefaultVolume(g)); }
 			m["vols"] = vols; m["defs"] = defs;
+			m["ui"] = IniFloat("fUIScale", 1.f, .7f, 1.2f);
+			m["fs"] = IniFloat("fFontScale", 1.f, .8f, 1.4f);
 			m["lang"] = tr::Language();
 			m["ntr"] = tr::Count();
 			{ std::lock_guard lk(g_mtx); m["result"] = g_result; }
@@ -152,8 +166,13 @@ namespace hq::webmenu
 			}
 			if (j.contains("key")) {
 				const int dik = j.value("key", 0);
-				if (dik > 1 && dik < 256) overlay::SaveMenuKey(static_cast<std::uint32_t>(dik));
+				if (dik == 0 || (dik > 1 && dik < 256)) overlay::SaveMenuKey(static_cast<std::uint32_t>(dik));   // (0: none)
 				Call("hqMeta", Meta());
+				return;
+			}
+			if (j.contains("scale") && j["scale"].is_array() && j["scale"].size() >= 2) {
+				IniWrite("fUIScale", std::clamp(j["scale"][0].get<float>(), .7f, 1.2f));
+				IniWrite("fFontScale", std::clamp(j["scale"][1].get<float>(), .8f, 1.4f));
 				return;
 			}
 			if (j.contains("vol") && j["vol"].is_array() && j["vol"].size() >= 2) {

@@ -601,6 +601,7 @@ namespace hq::overlay
 	// a DirectInput scan code's name, as the key reads
 	std::string KeyName(std::uint32_t dik)
 	{
+		if (dik == 0) return "None";
 		switch (dik) {
 		case 0x01: return "Esc"; case 0x0E: return "Backspace"; case 0x0F: return "Tab"; case 0x1C: return "Enter";
 		case 0x1D: return "Left Ctrl"; case 0x9D: return "Right Ctrl"; case 0x2A: return "Left Shift"; case 0x36: return "Right Shift";

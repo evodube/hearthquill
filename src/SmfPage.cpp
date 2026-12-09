@@ -27,6 +27,9 @@ namespace hq::smf
 				else if (UI::Button(L("Change").c_str())) overlay::StartBind();
 				UI::SameLine();
 				if (UI::Button(L("Reset to F6").c_str())) overlay::SaveMenuKey(0x40);
+				UI::SameLine();
+				if (UI::Button(L("Unbind").c_str())) overlay::SaveMenuKey(0);
+				if (UI::Button(L("Open Hearthquill").c_str())) overlay::Open("desk");
 				Hint("The key that opens and closes Hearthquill's menu.");
 				if (!overlay::MenuKeyEnabled()) Hint("Hearthhub's launcher opens the menu now (this key only closes it). Untick Hearthquill in Hearthhub's settings to have it back.");
 			}

@@ -53,7 +53,7 @@
 
 	// ------------------------------------------------------------ state
 	let S = null;          // the save's state (the preview's `state`)
-	let M = { lib: [], meshes: [], items: {}, key: { dik: 64, name: "F6" }, vols: [.5, .7, .8, .8], defs: [.5, .7, .8, .8], lang: "english", ntr: 0, result: "" };
+	let M = { lib: [], meshes: [], items: {}, key: { dik: 64, name: "F6" }, vols: [.5, .7, .8, .8], defs: [.5, .7, .8, .8], lang: "english", ntr: 0, result: "", ui: 1, fs: 1 };
 	let tab = "desk", open = false;
 	const P = { book: 0, n: 5 };
 	const U = { pop: null, armed: null, armedAt: 0, capture: false, pressWarn: "", pWarn: "", craft: null, craftFor: "", srcMode: false };
@@ -594,7 +594,15 @@
 			'<div class="set"><div class="main"><div class="t">' + esc(t("Menu key")) + '</div><div class="s">' + esc(t("The key that opens and closes this menu.")) + "</div></div>" +
 			(U.capture ? '<span class="chip red">' + esc(t("Press a key...  (Esc cancels)")) + "</span>" : '<span class="key">' + esc(M.key.name) + "</span>") +
 			'<button class="btn sm' + (U.capture ? " on" : "") + '" data-act="bindKey" data-ml-sound="uiselecton">' + esc(U.capture ? t("Cancel") : t("Change")) + "</button>" +
-			'<button class="btn sm" data-act="resetKey"' + (M.key.dik === 64 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button></div>";
+			'<button class="btn sm" data-act="resetKey"' + (M.key.dik === 64 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button>" +
+			'<button class="btn sm" data-act="unbindKey"' + (M.key.dik === 0 ? " disabled" : "") + ">" + esc(t("Unbind")) + "</button></div>" +
+			(M.key.dik === 0 ? '<p class="hint" style="margin:4px 14px 0">' + esc(t("No key: open the menu from Hearthhub, SKSE Menu Framework or the press.")) + "</p>" : "");
+		h += '<div class="head mt">' + esc(t("Size")) + "</div>";
+		[["ui", N("Interface size"), N("The whole menu, larger or smaller on your screen"), .7, 1.2], ["fs", N("Text size"), N("The menu's words, larger or smaller (the book's own pages keep the game's size)"), .8, 1.4]].forEach(([k, n, s2, lo, hi]) => {
+			const val = M[k] || 1, f = (val - lo) / (hi - lo);
+			h += '<div class="set"><div class="main"><div class="t">' + esc(t(n)) + '</div><div class="s">' + esc(t(s2)) + '</div></div><div class="slider" data-s="' + k + '" data-lo="' + lo + '" data-hi="' + hi + '"><div class="rail"></div><div class="fill" style="width:' + (f * 100) + '%"></div><div class="knob" style="left:' + (f * 100) + '%"></div></div>' +
+				'<div class="val" id="sc' + k + '">' + Math.round(val * 100) + '%</div><button class="btn sm" data-act="resetScale" data-v="' + k + '"' + (Math.abs(val - 1) < .005 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button></div>";
+		});
 		h += '<div class="head mt">' + esc(t("Sound")) + '</div><p class="hint">' + esc(t("How loud Hearthquill's own sounds are. The game's volume settings don't touch these.")) + "</p>";
 		VOL.forEach(([n, s], g) => {
 			const val = M.vols[g] === undefined ? 1 : M.vols[g];
@@ -663,6 +671,8 @@
 		},
 		bindKey: () => { U.capture = !U.capture; renderSet(); },
 		resetKey: () => { send("ui", { key: 64 }); M.key = { dik: 64, name: "F6" }; renderSet(); },
+		unbindKey: () => { send("ui", { key: 0 }); M.key = { dik: 0, name: "None" }; renderSet(); },
+		resetScale: (el) => { M[el.dataset.v] = 1; applyScale(); sendScale(); renderSet(); },
 		resetVol: (el) => { const g = +el.dataset.v; setVol(g, M.defs[g], true); renderSet(); },
 	};
 	document.addEventListener("click", (e) => {
@@ -671,14 +681,27 @@
 		if (!el || el.disabled) return;
 		const f = A[el.dataset.act]; if (f) f(el);
 	});
-	document.addEventListener("mousedown", (e) => { const s = e.target.closest(".slider"); if (!s) return; dragVol = s; setVol(+s.dataset.g, volAt(s, e.clientX), false); e.preventDefault(); });
-	document.addEventListener("mousemove", (e) => { if (dragVol) setVol(+dragVol.dataset.g, volAt(dragVol, e.clientX), false); });
-	document.addEventListener("mouseup", (e) => { if (dragVol) { const s = dragVol; dragVol = null; setVol(+s.dataset.g, volAt(s, e.clientX), true); renderSet(); } });
+	// a slider: a sound level (data-g) or a size (data-s, between data-lo and data-hi)
+	function slide(s, x, final) {
+		if (s.dataset.s) {
+			const lo = +s.dataset.lo, hi = +s.dataset.hi, f = volAt(s, x), k = s.dataset.s;
+			M[k] = Math.round((lo + f * (hi - lo)) * 20) / 20;   // (5% steps)
+			const g = (M[k] - lo) / (hi - lo);
+			s.querySelector(".fill").style.width = (g * 100) + "%"; s.querySelector(".knob").style.left = (g * 100) + "%";
+			const lab = $("sc" + k); if (lab) lab.textContent = Math.round(M[k] * 100) + "%";
+			if (final) { applyScale(); sendScale(); }
+		} else setVol(+s.dataset.g, volAt(s, x), final);
+	}
+	document.addEventListener("mousedown", (e) => { const s = e.target.closest(".slider"); if (!s) return; dragVol = s; slide(s, e.clientX, false); e.preventDefault(); });
+	document.addEventListener("mousemove", (e) => { if (dragVol) slide(dragVol, e.clientX, false); });
+	document.addEventListener("mouseup", (e) => { if (dragVol) { const s = dragVol; dragVol = null; slide(s, e.clientX, true); renderSet(); } });
+	function sendScale() { send("ui", { scale: [M.ui || 1, M.fs || 1] }); }
+	function applyScale() { document.documentElement.style.setProperty("--fs", M.fs || 1); fit(); if (prevBook) prevBook.draw(); }
 
 	// ------------------------------------------------------------ keys: Esc, the hotkey, Ctrl+S
 	let hotArmed = false, openedAt = 0;
 	const typing = () => { const a = document.activeElement; return !!a && (a.tagName === "INPUT" || a.isContentEditable); };
-	document.addEventListener("keyup", (e) => { if (dikOf(e) === M.key.dik) hotArmed = true; });
+	document.addEventListener("keyup", (e) => { if (M.key.dik && dikOf(e) === M.key.dik) hotArmed = true; });
 	document.addEventListener("keydown", (e) => {
 		if (!open) return;
 		if (U.capture) {
@@ -696,16 +719,16 @@
 		if (!$("reader").hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { readBook && readBook.turn(e.key === "ArrowRight" ? 1 : -1); return; }
 		if (tab === "prev" && prevBook && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { prevBook.turn(e.key === "ArrowRight" ? 1 : -1); return; }
 		// the hotkey closes it, unless typing (and only once it's been open a moment: a quick double press shut it again)
-		if (!e.repeat && dikOf(e) === M.key.dik && !typing() && hotArmed && performance.now() - openedAt > 600) { e.preventDefault(); closeMenu(); }
+		if (!e.repeat && M.key.dik && dikOf(e) === M.key.dik && !typing() && hotArmed && performance.now() - openedAt > 600) { e.preventDefault(); closeMenu(); }
 	});
 	function closeMenu() { syncDesk(); save(); closeReader(); closePop(); U.capture = false; send("ui", { close: 1 }); }
 
 	// ------------------------------------------------------------ the stage, scaled to the window
 	function fit() {
-		const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1;
+		const k = (Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1) * (M.ui || 1);
 		const st = $("stage"); st.style.setProperty("--k", k);
-		st.style.left = Math.max(0, (window.innerWidth - 1920 * k) / 2) + "px";
-		st.style.top = Math.max(0, (window.innerHeight - 1080 * k) / 2) + "px";
+		st.style.left = (window.innerWidth - 1920 * k) / 2 + "px";   // (centred; larger than the window past 100%)
+		st.style.top = (window.innerHeight - 1080 * k) / 2 + "px";
 	}
 	window.addEventListener("resize", fit);
 	fit();
@@ -725,6 +748,7 @@
 	window.hqMeta = function (json) {
 		const m = typeof json === "string" ? JSON.parse(json) : json;
 		Object.assign(M, m || {});
+		if (!dragVol) applyScale();
 		if (S) render();
 	};
 	window.hqLang = function (json) {
