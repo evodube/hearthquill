@@ -51,7 +51,7 @@ namespace hq::print
 			std::string title, hint, label, sheet; int labelKind = 0; bool showDone = false; int step = 0; std::string bindPhase;
 			bool meter = false; float n = 0, z0 = 0, z1 = 0; bool redEnd = false;   // the track: value, the good band, the end
 			double scores[4]{}; int done = 0;
-			bool mark = false; V markAt{};                                   // the next hole: a glowing ring on the paper
+			bool mark = false; V markAt{};                                   // the next hole: a pencil cross on the paper
 			bool thread = false, tail = false; V eye{}, anchor{};            // the string, from the needle's eye
 			bool glue = false; std::vector<char> paste;                      // the paste brushed on so far
 			bool result = false; std::string resTitle, resGrade, resLine; double resAvg = 0; int resGradeIdx = 1;
@@ -505,7 +505,7 @@ namespace hq::print
 		double TOP() { return Y0 + 3.42; }
 		void ShowMark()
 		{
-			for (int k = 0; k < 5; ++k) Scene::Hide(idMark[k], true);   // (the old gold discs: the HUD draws a glowing ring instead)
+			for (int k = 0; k < 5; ++k) Scene::Hide(idMark[k], true);   // (the old gold discs: the HUD pencils a cross instead)
 		}
 		void PlaceBlock()   // the block and everything on it ride together (the preview attaches the string to it)
 		{
@@ -525,7 +525,7 @@ namespace hq::print
 			Scene::Hide(idBlock, false);
 			PlaceBlock();
 			Scene::Hide(idAwl, false); bd.awX = bd.holes[0][0] - 3; bd.awZ = bd.holes[0][1];
-			Label("Punch the holes: hold on the glowing mark and push down");
+			Label("Punch the holes: hold on the pencil mark and push down");
 			ShowMark();
 			// the chalk outline's points (opened cover plus turn-in): every half unit round the rectangle
 			for (double x = -OX; x <= OX; x += .5) { bd.per.push_back({ x, -OZ }); bd.per.push_back({ x, OZ }); }
@@ -845,7 +845,7 @@ namespace hq::print
 							Scene::Hide(idHole[t], false);
 							Audio::Take("awl_", .75f, .08f);   // the pierce through the sheets
 							if (++bd.next < 5) Label("Punched " + std::to_string(bd.next) + " of 5", 1);
-							else { Scene::Hide(idAwl, true); bd.phase = "sew"; bd.ndX = bd.holes[0][0] + 6; bd.ndY = TOP() + 10; bd.ndZ = bd.holes[0][1]; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn: click the glowing hole", 1); }
+							else { Scene::Hide(idAwl, true); bd.phase = "sew"; bd.ndX = bd.holes[0][0] + 6; bd.ndY = TOP() + 10; bd.ndZ = bd.holes[0][1]; Scene::Hide(idNeedle, false); Label("Sew the string through each hole in turn: click the hole the needle waits over", 1); }
 							ShowMark();
 							return;
 						}
@@ -859,7 +859,7 @@ namespace hq::print
 				}
 				if (ph == "punch" && pressed && !bd.pushing && HitY(TOP(), hx, hz)) {
 					const int t = bd.next;
-					if (std::hypot(hx - bd.holes[t][0], hz - bd.holes[t][1]) > 3) { Label("Hold on the glowing mark", 2); return; }
+					if (std::hypot(hx - bd.holes[t][0], hz - bd.holes[t][1]) > 3) { Label("Hold on the pencil mark", 2); return; }
 					bd.pushing = true; bd.pushY = my; bd.depth = 0; ax = bd.holes[t][0]; az = bd.holes[t][1];
 					Label("Push down");
 					return;
@@ -892,7 +892,7 @@ namespace hq::print
 					bd.ndQ = RotYL(lean);
 					if (bd.phase == "sew") Scene::Place(idNeedle, L(nx, ny, nz), bd.ndQ);
 					if (pressed && !bd.sewing && bd.si < 5 && HitY(TOP(), hx, hz)) {
-						if (std::hypot(hx - bd.holes[bd.si][0], hz - bd.holes[bd.si][1]) > 3) { Label("Pass the needle through the glowing hole", 2); return; }
+						if (std::hypot(hx - bd.holes[bd.si][0], hz - bd.holes[bd.si][1]) > 3) { Label("Pass the needle through the hole it waits over", 2); return; }
 						bd.sewing = true; bd.sewShown = false; bd.sewPulled = false; bd.sewT = g_t; bd.sewHole = bd.si;
 					}
 				}
@@ -1394,20 +1394,18 @@ namespace hq::print
 			}
 		}
 
-		// ---- over the scene: the next hole's glowing ring (Hearthenchant's glowing mark: a soft glow and a thin white
-		// ring breathing round it, lying on the paper), and the needle's string
-		void Mark(ImDrawList* dl, const V& at, double t)
+		// ---- over the scene: where the next hole goes, pencilled on the paper as a binder marks it (a small cross, lying
+		// on the page), and the needle's string
+		void Mark(ImDrawList* dl, const V& at, double)
 		{
-			const double pu = .5 + .5 * std::sin(t * 5);
-			auto ring = [&](double r, std::vector<ImVec2>& out) {
-				out.clear();
-				for (int i = 0; i < 48; ++i) { const double a = i / 48.0 * 2 * PI; float x, y; if (!Scene::Project(at + V{ std::cos(a) * r, std::sin(a) * r, .05 }, x, y)) return false; out.push_back({ x, y }); }
-				return true;
+			auto line = [&](V a, V b) {
+				float ax, ay, bx, by;
+				if (!Scene::Project(a, ax, ay) || !Scene::Project(b, bx, by)) return;
+				dl->AddLine({ ax, ay }, { bx, by }, IM_COL32(58, 54, 50, 190), S(1.5f));   // graphite: grey, not quite black
 			};
-			std::vector<ImVec2> P;
-			for (int k = 5; k >= 1; --k)   // the glow: soft discs, fading out
-				if (ring((1.1 + pu * .25) * (.45 + k * .22), P)) dl->AddConvexPolyFilled(P.data(), (int)P.size(), IM_COL32(255, 214, 140, (int)(14 + (5 - k) * 9)));
-			if (ring(1.0 + pu * .3, P)) { dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(255, 236, 200, 110), ImDrawFlags_Closed, S(5)); dl->AddPolyline(P.data(), (int)P.size(), IM_COL32(255, 255, 255, 235), ImDrawFlags_Closed, S(1.6f)); }
+			const double r = .55;
+			line(at + V{ -r, -r * .15, .03 }, at + V{ r, r * .15, .03 });   // (drawn by hand: not quite square)
+			line(at + V{ r * .1, -r, .03 }, at + V{ -r * .1, r, .03 });
 		}
 		void Thread(ImDrawList* dl, const V& eye, const V& anchor, bool tail)
 		{
@@ -1663,14 +1661,14 @@ namespace Grind
 		else if (g_step == 1) PaperFrame(dt, in.down, pressed, released);
 		else if (g_step == 2) PullFrame(dt, in.x, in.down, pressed, released);
 		else BindFrame(dt, in.y, in.down, pressed, released);
-		// what the HUD draws over the scene: the next hole's glowing ring, the needle's string, the paste
+		// what the HUD draws over the scene: the next hole's pencil mark, the needle's string, the paste
 		{
 			std::lock_guard lk(g_hudMtx);
 			auto& h = g_hud;
 			h.mark = h.thread = h.tail = h.glue = false;
 			h.bindPhase = g_step == 3 ? bd.phase : "";
-			if (g_step == 3 && (bd.phase == "punch" || (bd.phase == "sew" && !bd.sewing)) ) {
-				const int k = bd.phase == "punch" ? bd.next : bd.si;
+			if (g_step == 3 && bd.phase == "punch") {   // (sewing needs none: the needle waits over the next hole)
+				const int k = bd.next;
 				if (k < 5) { h.mark = true; h.markAt = L(bd.holes[k][0], TOP(), bd.holes[k][1]); }
 			}
 			if (g_step == 3 && bd.phase == "sew") {
