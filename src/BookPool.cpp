@@ -15,6 +15,44 @@ namespace hq::pool
 			"basicbook04", "basicbook05", "basicbook06", "basicbook07", "book02mg03lowpoly" };
 		// the preview's DYES after "Original": shipped as recoloured copies of each cover mesh + texture
 		constexpr std::array<const char*, 6> kDyes{ "", "oxblood", "forest", "midnight", "ebony", "saddle" };
+
+		// each cover's inventory art: the STAT (INAM) the game shows in the inventory and opens in the book menu. A book
+		// without one shows the last item's model in the inventory and crashes the book menu. Taken from the vanilla books
+		// that use the same world mesh (Skyrim.esm's own preferred: book cover mods give each book its own)
+		std::array<RE::TESObjectSTAT*, kCovers.size()> g_art{};
+
+		std::string Norm(std::string_view a)
+		{
+			std::string s(a);
+			for (auto& ch : s) ch = ch == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+			if (s.starts_with("meshes\\")) s.erase(0, 7);
+			return s;
+		}
+
+		void FindArt(RE::TESDataHandler* dh)
+		{
+			RE::TESObjectSTAT* any = nullptr;
+			bool anyEsm = false;
+			std::array<bool, kCovers.size()> esm{};
+			for (auto* b : dh->GetFormArray<RE::TESObjectBOOK>()) {
+				if (!b || !b->inventoryModel || b->IsNoteScroll()) continue;
+				const auto* file = b->GetFile(0);
+				if (file && file->GetFilename() == kPlugin) continue;
+				const bool fromEsm = file && file->GetFilename() == "Skyrim.esm" && b->inventoryModel->GetFile(0) &&
+				                     b->inventoryModel->GetFile(0)->GetFilename() == "Skyrim.esm";
+				if (!any || (fromEsm && !anyEsm)) { any = b->inventoryModel; anyEsm = fromEsm; }
+				const auto m = Norm(b->GetModel() ? b->GetModel() : "");
+				for (std::size_t c = 0; c < kCovers.size(); ++c)
+					if (m == Norm(kCovers[c]) && (!g_art[c] || (fromEsm && !esm[c]))) { g_art[c] = b->inventoryModel; esm[c] = fromEsm; }
+			}
+			for (std::size_t c = 0; c < kCovers.size(); ++c) {
+				if (!g_art[c]) g_art[c] = g_art[0] ? g_art[0] : any;
+				logger::info("cover {} inventory art: {:08X} {}", kCoverIds[c], g_art[c] ? g_art[c]->GetFormID() : 0,
+					g_art[c] && g_art[c]->GetModel() ? g_art[c]->GetModel() : "(none)");
+			}
+		}
+
+		RE::TESObjectSTAT* ArtFor(std::uint8_t cover) { return g_art[cover < g_art.size() ? cover : 0]; }
 	}
 
 	bool Init()
@@ -36,7 +74,9 @@ namespace hq::pool
 			if (id == "VendorItemBook") book = k;
 			else if (id == "VendorItemSpellTome") tome = k;
 		}
+		FindArt(dh);
 		for (auto* f : g_forms) {
+			f->inventoryModel = ArtFor(0);
 			if (tome) f->RemoveKeyword(tome);
 			if (book && !f->HasKeyword(book)) f->AddKeyword(book);
 			f->data.flags.reset(RE::OBJ_BOOK::Flag::kTeachesSpell, RE::OBJ_BOOK::Flag::kAdvancesActorValue);
@@ -102,6 +142,7 @@ namespace hq::pool
 			const std::string name = g == rules::Grade::Good ? b.title : b.title + " (" + rules::GradeName(g) + ")";
 			form->fullName = name.c_str();
 			form->SetModel(CoverModel(b.cover, b.dye));
+			if (auto* art = ArtFor(b.cover)) form->inventoryModel = art;
 			form->value = static_cast<std::int32_t>(std::max<long long>(1, rules::JsRound(static_cast<double>(rules::BookValue(vis, level, g)) * sat)));
 		}
 	}
@@ -112,6 +153,7 @@ namespace hq::pool
 			if (g_forms[i]) {
 				g_forms[i]->fullName = "Unbound Manuscript";
 				g_forms[i]->SetModel(kCovers[0]);
+				if (auto* art = ArtFor(0)) g_forms[i]->inventoryModel = art;
 			}
 		for (std::size_t i = 0; i < GetState().slots.size(); ++i) Apply(i);
 	}
