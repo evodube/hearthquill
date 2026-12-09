@@ -503,7 +503,8 @@ namespace hq::print
 			int next = 0, si = 0;
 			double holes[5][2];         // x, z
 			double hitT = -9, awX = 0, awZ = 0; bool pushing = false; float pushY = 0; double depth = 0;
-			std::vector<std::pair<double, double>> per; std::vector<char> cut;   // the chalk line's points, cut or not
+			std::vector<std::pair<double, double>> per; std::vector<char> cut;   // the scored line's points, cut or not
+			std::vector<double> perS; double lastS = -1;   // each point's distance round the line; where the shears last were on it
 			std::vector<std::pair<double, double>> trail;
 			double devSum = 0, devN = 0; int cutScore = 0; bool drag = false;
 			bool sewing = false, sewShown = false, sewPulled = false; int sewHole = 0; double sewT = 0, ndX = 0, ndY = 0, ndZ = 0; Q ndQ{};
@@ -525,6 +526,16 @@ namespace hq::print
 			for (int k = 0; k < 5; ++k) { Scene::Place(idMark[k], at, {}); Scene::Place(idHole[k], at, {}); }
 			for (int k = 2; k <= 5; ++k) Scene::Place(idSew[k], at, {});
 		}
+		// a point of the line's distance round it (from the far left corner, along the far edge, down the right, back along
+		// the near edge and up the left)
+		double LoopS(double x, double z)
+		{
+			const double P = 4 * OX + 4 * OZ;
+			if (std::abs(z + OZ) < 1e-6) return x + OX;
+			if (std::abs(x - OX) < 1e-6) return 2 * OX + (z + OZ);
+			if (std::abs(z - OZ) < 1e-6) return 2 * OX + 2 * OZ + (OX - x);
+			return std::fmod(4 * OX + 2 * OZ + (OZ - z), P);
+		}
 		void BindStart()
 		{
 			View("bind"); bedTarget = 0;
@@ -542,6 +553,7 @@ namespace hq::print
 			for (double x = -OX; x <= OX; x += .5) { bd.per.push_back({ x, -OZ }); bd.per.push_back({ x, OZ }); }
 			for (double z = -OZ + .5; z < OZ; z += .5) { bd.per.push_back({ -OX, z }); bd.per.push_back({ OX, z }); }
 			bd.cut.assign(bd.per.size(), 0);
+			bd.perS.clear(); for (auto& [x, z] : bd.per) bd.perS.push_back(LoopS(x, z));
 			bd.glue.assign(24 * 12, 0); g_pasteH.clear(); g_lastPX = 1e9;
 		}
 		// ---- the hide and the cover, painted live as the preview's drawHide() and paste() do: the plain leather
@@ -707,15 +719,23 @@ namespace hq::print
 			const double lx = x - HX, lz = z - HZ;
 			const auto [qx, qz] = Nearest(lx, lz);
 			const double d = std::hypot(lx - qx, lz - qz);
-			if (d > 5) { bd.shX = x; bd.shZ = z; bd.trail.push_back({ 1e9, 1e9 }); Label("Bring the shears to the scored line"); return; }
+			if (d > 5) { bd.shX = x; bd.shZ = z; bd.trail.push_back({ 1e9, 1e9 }); bd.lastS = -1; Label("Bring the shears to the scored line"); return; }
 			const double cx = HX + qx + (lx - qx) * .33, cz = HZ + qz + (lz - qz) * .33;
 			double fx = cx, fz = cz;
 			if (!bd.trail.empty() && bd.trail.back().first < 1e8 && std::hypot(cx - bd.trail.back().first, cz - bd.trail.back().second) <= 4) { fx = bd.trail.back().first; fz = bd.trail.back().second; }
 			const double Ln = std::hypot(cx - fx, cz - fz);
 			const int    n = std::max(1, (int)std::ceil(Ln / .25));
-			for (int k = 1; k <= n; ++k) {
-				const double px = fx + (cx - fx) * k / n, pz = fz + (cz - fz) * k / n;
-				for (std::size_t i = 0; i < bd.per.size(); ++i) if (std::hypot(bd.per[i].first + HX - px, bd.per[i].second + HZ - pz) < 1.7) bd.cut[i] = 1;   // (as wide as the cut drawn)
+			{   // what's cut: the stretch of the line the shears went along since the last moment, measured round the line
+				// itself (wobbling off it doesn't widen it), and so cut all the way round just as the cut meets its start
+				const double P = 4 * OX + 4 * OZ, sNow = LoopS(qx, qz);
+				double a = sNow, b = sNow;
+				if (bd.lastS >= 0) {
+					const double ds = std::fmod(sNow - bd.lastS + P * 1.5, P) - P / 2;
+					if (std::abs(ds) <= 4) { a = ds >= 0 ? bd.lastS : bd.lastS + ds; b = a + std::abs(ds); }
+				}
+				for (std::size_t i = 0; i < bd.per.size(); ++i)
+					if (std::fmod(bd.perS[i] - (a - .26) + P * 2, P) <= (b - a) + .52) bd.cut[i] = 1;
+				bd.lastS = sNow;
 			}
 			if (Ln > .05) { bd.devSum += d * n; bd.devN += n; }
 			// a bite of the blades every so far along the cut
@@ -744,8 +764,7 @@ namespace hq::print
 		}
 		double CutCoverage()
 		{
-			// a short stretch the blades stepped over (cut both sides of it, within a unit and a half) counts as cut: what's
-			// left is a real gap
+			// a lone point the blades stepped over (cut either side of it) counts as cut: what's left is a real gap
 			std::vector<std::size_t> fill;
 			for (std::size_t i = 0; i < bd.per.size(); ++i) {
 				if (bd.cut[i]) continue;
@@ -756,7 +775,7 @@ namespace hq::print
 					const double ax = bd.per[j].first - bd.per[i].first, az = bd.per[j].second - bd.per[i].second;
 					const double along = horiz ? ax : az, across = horiz ? az : ax;
 					if (std::abs(across) > .6 && std::hypot(ax, az) > .8) continue;   // (another edge, but a corner's neighbours count)
-					if (std::hypot(ax, az) > 1.6) continue;
+					if (std::hypot(ax, az) > .6) continue;   // (only a lone point between two cut ones)
 					(along < 0 ? lo : hi) = true;
 				}
 				if (lo && hi) fill.push_back(i);
@@ -911,7 +930,7 @@ namespace hq::print
 			}
 			if (!HitY(Y0 + .2, hx, hz)) return;
 			if (ph == "cut") {
-				if (pressed) { bd.drag = true; bd.trail.push_back({ 1e9, 1e9 }); CutTo(hx, hz); }
+				if (pressed) { bd.drag = true; bd.trail.push_back({ 1e9, 1e9 }); bd.lastS = -1; CutTo(hx, hz); }
 				else if (bd.drag && down) {
 					CutTo(hx, hz);
 					const double c = CutCoverage();
