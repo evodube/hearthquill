@@ -5,7 +5,7 @@
   0xA00        HQ_PressActivator       ACTI, meshes\\Hearthquill\\HQ_Press.nif
   0xA01-0xA04  HQ_InkRoller, HQ_Awl, HQ_Needle, HQ_PasteBrush   STAT props for the print minigame
   0xA10        HQ_BooksellerPerk       PERK (hidden, given to the player): better prices with merchants in HQ_Booksellers,
-                                       2% a reputation level past the first (buying x0.98, selling x1.02 each, stacking)
+                                       in even steps to 50% at the top level (buying x(1 - .5k/9), selling x(1 + .5k/9))
   0xA11        HQ_RepLevel             GLOB, the reputation level 0-9 (kept by the DLL)
   0xA12        HQ_Booksellers          FACT (hidden): merchants who've bought the player's books (joined by the DLL)
   0xB00-0xB2C  HQ_CoverArt_<cover>_<dye>  STAT inventory art (book menu + inventory) for each dyed cover:
@@ -84,9 +84,10 @@ def bookseller_perk():
             sub('DESC', z('Merchants who sell your books trade on better terms, more so as your name grows.')),
             sub('DATA', bytes([0, 0, 1, 0, 1]))]                          # not a trait, level 0, 1 rank, not playable, hidden
     for k in range(1, LEVELS):
-        for ep, mult in ((0x08, .98), (0x3C, 1.02)):                     # Mod Buy Prices, Mod Sell Prices (as Haggling/Allure)
+        step = .5 * k / (LEVELS - 1)                                     # even steps to 50% at the top level
+        for ep, mult in ((0x08, 1 - step), (0x3C, 1 + step)):            # Mod Buy Prices, Mod Sell Prices (as Haggling/Allure)
             subs += [sub('PRKE', bytes([2, 0, 0])), sub('DATA', bytes([ep, 3, 2])),   # entry point, multiply value, 2 tabs
-                     sub('PRKC', b'\0'), ctda(0x60, float(k), 74, fid(GLOB_ID)),     # perk owner: GetGlobalValue HQ_RepLevel >= k
+                     sub('PRKC', b'\0'), ctda(0x00, float(k), 74, fid(GLOB_ID)),     # perk owner: GetGlobalValue HQ_RepLevel == k
                      sub('PRKC', b'\1'), ctda(0x00, 1.0, 71, fid(FACT_ID)),          # speaker: GetInFaction HQ_Booksellers == 1
                      sub('EPFT', b'\1'), sub('EPFD', struct.pack('<f', mult)), sub('PRKF', b'')]
     return record('PERK', fid(PERK_ID), subs)
