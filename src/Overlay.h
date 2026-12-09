@@ -11,6 +11,12 @@ namespace hq::overlay
 	void Close();                      // any thread
 	bool IsOpen();
 	void SetMenuKey(std::uint32_t dik);
+	std::uint32_t GetMenuKey();
+	void SaveMenuKey(std::uint32_t dik);      // sets it and writes Hearthquill.ini [General] iMenuKey
+	void StartBind();                         // the next key pressed (menu open) becomes the menu key; Esc cancels
+	void CancelBind();
+	bool IsBinding();
+	std::string KeyName(std::uint32_t dik);
 	void SetLab(bool on);                     // the print run's scene up (src/lab) or gone
 	void BackSize(float& w, float& h);        // the back buffer's size
 

@@ -36,6 +36,7 @@ namespace hq::overlay
 		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
 		std::atomic<bool>          g_lab{ false };   // the print run's scene is up: its view under the interface
 		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
+		std::atomic<bool>          g_binding{ false };   // Settings' "Change": the next key pressed is the menu key
 		std::mutex                 g_tabMtx;
 		std::string                g_wantTab = "desk";
 
@@ -140,6 +141,14 @@ namespace hq::overlay
 				if (!down && !up) continue;
 				const bool keyboard = e->GetDevice() == RE::INPUT_DEVICE::kKeyboard;
 				if (keyboard) {
+					// changing the hotkey: the next key down becomes it (Esc cancels); nothing else sees that press
+					if (g_binding && g_open) {
+						if (down) {
+							if (code != 0x01) SaveMenuKey(code);
+							g_binding = false;
+						}
+						continue;
+					}
 					const bool typing = g_open && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 					if (down && code == g_menuKey && !typing && !g_lab) {   // the menu key opens and closes the menu
 						// (once a press: a key seen twice - another plugin handing it on again - doesn't close what it opened)
@@ -546,9 +555,47 @@ namespace hq::overlay
 		{ std::lock_guard lk(g_tabMtx); g_wantTab = tab; }
 		g_wantOpen = true;
 	}
-	void Close() { g_wantOpen = false; }
+	void Close() { g_wantOpen = false; g_binding = false; }
 	bool IsOpen() { return g_open || g_wantOpen; }
 	void SetMenuKey(std::uint32_t dik) { g_menuKey = dik; }
+	std::uint32_t GetMenuKey() { return g_menuKey; }
+	void StartBind() { g_binding = true; }
+	void CancelBind() { g_binding = false; }
+	bool IsBinding() { return g_binding; }
+	void SaveMenuKey(std::uint32_t dik)
+	{
+		g_menuKey = dik;
+		const auto ini = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();
+		WritePrivateProfileStringA("General", "iMenuKey", std::to_string(dik).c_str(), ini.c_str());
+		logger::info("menu key now {} (scan code {:#x})", KeyName(dik), dik);
+	}
+
+	// a DirectInput scan code's name, as the key reads
+	std::string KeyName(std::uint32_t dik)
+	{
+		switch (dik) {
+		case 0x01: return "Esc"; case 0x0E: return "Backspace"; case 0x0F: return "Tab"; case 0x1C: return "Enter";
+		case 0x1D: return "Left Ctrl"; case 0x9D: return "Right Ctrl"; case 0x2A: return "Left Shift"; case 0x36: return "Right Shift";
+		case 0x38: return "Left Alt"; case 0xB8: return "Right Alt"; case 0x39: return "Space"; case 0x3A: return "Caps Lock";
+		case 0x29: return "`"; case 0x0C: return "-"; case 0x0D: return "="; case 0x1A: return "["; case 0x1B: return "]";
+		case 0x27: return ";"; case 0x28: return "'"; case 0x2B: return "\\"; case 0x33: return ","; case 0x34: return "."; case 0x35: return "/";
+		case 0x37: return "Num *"; case 0x4A: return "Num -"; case 0x4E: return "Num +"; case 0x53: return "Num ."; case 0x9C: return "Num Enter"; case 0xB5: return "Num /";
+		case 0x45: return "Num Lock"; case 0x46: return "Scroll Lock"; case 0xC5: return "Pause"; case 0xB7: return "Print Screen";
+		case 0xC7: return "Home"; case 0xC8: return "Up"; case 0xC9: return "Page Up"; case 0xCB: return "Left"; case 0xCD: return "Right";
+		case 0xCF: return "End"; case 0xD0: return "Down"; case 0xD1: return "Page Down"; case 0xD2: return "Insert"; case 0xD3: return "Delete";
+		case 0x57: return "F11"; case 0x58: return "F12";
+		default: break;
+		}
+		if (dik >= 0x3B && dik <= 0x44) return "F" + std::to_string(dik - 0x3A);
+		if (dik >= 0x02 && dik <= 0x0B) return std::string(1, dik == 0x0B ? '0' : static_cast<char>('1' + dik - 0x02));
+		static const char* rows[] = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
+		if (dik >= 0x10 && dik <= 0x19) return std::string(1, rows[0][dik - 0x10]);
+		if (dik >= 0x1E && dik <= 0x26) return std::string(1, rows[1][dik - 0x1E]);
+		if (dik >= 0x2C && dik <= 0x32) return std::string(1, rows[2][dik - 0x2C]);
+		static const std::uint32_t num[] = { 0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49 };
+		for (int i = 0; i < 10; ++i) if (dik == num[i]) return "Num " + std::to_string(i);
+		char b[16]; std::snprintf(b, sizeof b, "Key %#x", dik); return b;
+	}
 	const Fonts& GetFonts() { return g_fonts; }
 	const RunFonts& GetRunFonts() { return g_run; }
 	float UiScale() { return g_ui; }

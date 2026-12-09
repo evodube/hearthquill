@@ -35,7 +35,7 @@ namespace hq::menu
 		struct Dye { const char* name; float r, g, b; };
 		constexpr std::array<Dye, 6> DYES{ { { "Original", -1, 0, 0 }, { "Oxblood", .30f, .075f, .065f }, { "Forest", .13f, .20f, .12f },
 			{ "Midnight", .10f, .13f, .22f }, { "Ebony", .085f, .078f, .072f }, { "Saddle", .40f, .27f, .16f } } };
-		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "prev", "Preview" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" }, { "sound", "Sound" } };
+		constexpr const char* TABS[][2] = { { "desk", "Writing desk" }, { "prev", "Preview" }, { "bind", "Bind cover" }, { "lib", "Library" }, { "print", "Print" }, { "sound", "Settings" } };
 
 		const ImVec4 GOLD{ .847f, .706f, .416f, 1 }, DIM{ .659f, .604f, .51f, 1 }, FINE{ .906f, .78f, .486f, 1 }, SMUDGED{ .788f, .565f, .478f, 1 };
 
@@ -459,6 +459,24 @@ namespace hq::menu
 		void TabSound()
 		{
 			Panel("sound", { 0, 0 });
+			Section("Hotkey", nullptr, true);
+			Note("The key that opens and closes this menu.");
+			ImGui::Dummy({ 0, 6 });
+			{
+				ImGui::AlignTextToFramePadding();
+				ImGui::PushFont(overlay::GetFonts().head); ImGui::TextUnformatted("Menu key"); ImGui::PopFont();
+				ImGui::SameLine(470);
+				const bool binding = overlay::IsBinding();
+				ImGui::AlignTextToFramePadding();
+				if (binding) ImGui::TextColored(GOLD, "Press a key...  (Esc cancels)");
+				else ImGui::Text("%s", overlay::KeyName(overlay::GetMenuKey()).c_str());
+				ImGui::SameLine(470 + 260);
+				if (binding) { if (Btn("Cancel")) overlay::CancelBind(); }
+				else if (Btn("Change")) overlay::StartBind();
+				ImGui::SameLine();
+				if (Btn("Reset", false, !binding && overlay::GetMenuKey() != 0x40)) overlay::SaveMenuKey(0x40);
+			}
+			ImGui::Dummy({ 0, 18 });
 			Section("Sound", nullptr, true);
 			Note("How loud Hearthquill's own sounds are. The game's volume settings don't touch these.");
 			ImGui::Dummy({ 0, 10 });
