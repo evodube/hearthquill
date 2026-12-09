@@ -2,6 +2,7 @@
 
 #include "Audio.h"
 #include "BookPool.h"
+#include "GameCursor.h"
 #include "Overlay.h"
 #include "Print.h"
 #include "Rules.h"
@@ -263,6 +264,26 @@ namespace hq::webmenu
 		g_api->RegisterJSListenerEx(g_view, "ui", &OnUi, nullptr);
 		if (Host(3111)) g_api->SetViewPrepaint(g_view, true);   // (the first open is already painted)
 		if (Host(2900)) g_api->SetViewSounds(g_view, "UIJournalOpen", "UIJournalClose");
+		// the cursor the game shows (its Interface\cursormenu.swf: a cursor mod's, read on the spot, or the vanilla one
+		// the page ships a drawing of) instead of Magelight's arrow, as Hearthsworn's ledger has it
+		if (Host(3100) && g_api->QueryCapability("cursor") == 1) {
+			GameCursor::Found gc;
+			const bool        own = GameCursor::Read(gc);
+			ML::CursorDesc    cd{};
+			cd.size = sizeof(cd);
+			cd.hotspotX = own ? gc.hotX : 1.0f;
+			cd.hotspotY = own ? gc.hotY : 1.0f;
+			cd.height = own ? gc.height : 58.0f;   // (vanilla: 42 px in a 640x480 movie, placed at 0.62)
+			cd.pressShrink = true;
+			for (const auto state : { ML::kCursorArrow, ML::kCursorPointer }) {
+				cd.state = state;
+				cd.imagePath = !own ? "img/cursor.png" : state == ML::kCursorPointer ? gc.pointer.c_str() : gc.arrow.c_str();
+				if (const auto r = g_api->SetViewCursor(g_view, &cd); r != ML::Result::Ok) {
+					logger::info("menu page: the game's cursor wasn't taken ({}): Magelight's arrow", g_api->GetLastErrorMessage(g_mod));
+					break;
+				}
+			}
+		}
 		logger::info("Magelight UI {}: the menu is its page", g_api->hostVersion);
 	}
 
