@@ -17,7 +17,7 @@
 	--dd-font: "Barlow Condensed", "Futura Condensed", "Arial Narrow", sans-serif;
 	--book: "IM Fell English", Georgia, serif;
 	--ease: cubic-bezier(.2, .7, .2, 1);
-	--fs: 1;   /* Settings' Text size */
+	--fs: .9;   /* Settings' Text size (90% as it comes) */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
@@ -264,3 +264,12 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .slider .fill { position: absolute; left: 0; top: 11px; height: 4px; background: linear-gradient(90deg, #6e1a10, var(--dd-red-hi)); }
 .slider .knob { position: absolute; top: 4px; width: 18px; height: 18px; margin-left: -9px; transform: rotate(45deg); background: #120d0b; border: 1px solid var(--dd-bronze-hi); }
 .set .val { width: 56px; text-align: right; font: 400 calc(19px * var(--fs)) var(--dd-font); color: var(--dd-text-hi); }
+
+/* ---------------- a question before deleting */
+.scrim { position: absolute; inset: 0; z-index: 44; background: rgba(0, 0, 0, .55); }
+.dialog { position: absolute; z-index: 45; left: 50%; top: 50%; width: 620px; transform: translate(-50%, -50%); padding: 28px 32px 24px;
+	background: radial-gradient(ellipse at 55% 35%, #1a1817 0%, #0f0e0e 55%, #080808 100%); border: 1px solid var(--dd-frame); border-radius: 2px;
+	box-shadow: 0 0 0 1px #000, inset 0 0 0 3px #000, inset 0 0 0 4px rgba(160, 118, 84, .32), 0 30px 80px rgba(0, 0, 0, .85); }
+.dialog .dtitle { font: 400 calc(26px * var(--fs)) var(--dd-font); letter-spacing: .06em; text-transform: uppercase; color: var(--dd-text-hi); text-align: center; margin-bottom: 12px; }
+.dialog .hint { text-align: center; margin-bottom: 22px; }
+.dialog .row { justify-content: center; }

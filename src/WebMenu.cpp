@@ -101,8 +101,8 @@ namespace hq::webmenu
 			json vols = json::array(), defs = json::array();
 			for (int g = 0; g < 4; ++g) { vols.push_back(Audio::GetVolume(g)); defs.push_back(Audio::DefaultVolume(g)); }
 			m["vols"] = vols; m["defs"] = defs;
-			m["ui"] = IniFloat("fUIScale", 1.f, .7f, 1.2f);
-			m["fs"] = IniFloat("fFontScale", 1.f, .8f, 1.4f);
+			m["ui"] = IniFloat("fUIScale", .8f, .7f, 1.2f);
+			m["fs"] = IniFloat("fFontScale", .9f, .8f, 1.4f);
 			m["lang"] = tr::Language();
 			m["ntr"] = tr::Count();
 			{ std::lock_guard lk(g_mtx); m["result"] = g_result; }

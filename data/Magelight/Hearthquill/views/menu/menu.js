@@ -53,7 +53,8 @@
 
 	// ------------------------------------------------------------ state
 	let S = null;          // the save's state (the preview's `state`)
-	let M = { lib: [], meshes: [], items: {}, key: { dik: 64, name: "F6" }, vols: [.5, .7, .8, .8], defs: [.5, .7, .8, .8], lang: "english", ntr: 0, result: "", ui: 1, fs: 1 };
+	let M = { lib: [], meshes: [], items: {}, key: { dik: 64, name: "F6" }, vols: [.5, .7, .8, .8], defs: [.5, .7, .8, .8], lang: "english", ntr: 0, result: "", ui: .8, fs: .9 };
+	const SIZE_DEF = { ui: .8, fs: .9 };   // (Interface 80%, Text 90%: the sizes it comes with)
 	let tab = "desk", open = false;
 	const P = { book: 0, n: 5 };
 	const U = { pop: null, armed: null, armedAt: 0, capture: false, pressWarn: "", pWarn: "", craft: null, craftFor: "", srcMode: false };
@@ -476,7 +477,7 @@
 				h += '<div class="card"><div class="t">' + esc(untitled(d.title)) + '</div><div class="ex">' + esc(ex || t("(no text yet)")) + '</div><div class="s">' +
 					esc(tf("%s characters", num(v.length))) + (onDesk ? ' <span class="on">' + esc(t("· on the desk")) + "</span>" : "") + "</div>" +
 					'<div class="foot"><button class="btn sm" data-act="openDraft" data-v="' + k + '" data-ml-sound="uiselecton">' + esc(t("Open")) + "</button>" +
-					'<button class="btn sm' + (armed(id) ? " danger" : "") + ' r" data-act="delDraft" data-v="' + k + '" data-ml-sound="uiselecton">' + esc(armed(id) ? t("Delete? Yes") : t("Delete")) + "</button></div></div>";
+					'<button class="btn sm r" data-act="askDelDraft" data-v="' + k + '" data-ml-sound="uiselecton">' + esc(t("Delete")) + "</button></div></div>";
 			});
 			h += "</div>";
 		}
@@ -492,7 +493,7 @@
 					(c !== null && c !== undefined ? '<div class="s"' + (c < .5 ? ' style="color:#e8907c"' : "") + ' title="' + esc(t("What a book is worth, and the reputation its readers bring, comes from the writing in it:\nwhat you typed (pasted text counts half), the time spent, and whether it reads as real writing.")) + '">' + esc(tf("Craft: %s", t(craftName(c)))) + "</div>" : "") +
 					'<div class="rep' + (got >= TITLE_REP ? " full" : "") + '">' + esc(tf("Reputation %d / %d", Math.floor(got), TITLE_REP)) + '</div><div class="bar"><i style="width:' + Math.min(100, got / TITLE_REP * 100).toFixed(1) + '%"></i></div>' +
 					'<div class="foot"><button class="btn sm" data-act="read" data-v="' + k + '">' + esc(t("Read")) + '</button><button class="btn sm" data-act="printBook" data-v="' + k + '" data-ml-sound="uiselecton">' + esc(t("Print")) + "</button>" +
-					'<button class="btn sm r' + (armed(id) ? " danger" : "") + '" data-act="delBook" data-v="' + k + '" title="' + esc(t("Delete this book: its copies in your pack go too")) + '" data-ml-sound="uiselecton">' + esc(armed(id) ? t("Delete? Yes") : t("Delete")) + "</button></div></div>";
+					'<button class="btn sm r" data-act="askDelBook" data-v="' + k + '" title="' + esc(t("Delete this book: its copies in your pack go too")) + '" data-ml-sound="uiselecton">' + esc(t("Delete")) + "</button></div></div>";
 			});
 			h += "</div>";
 		}
@@ -585,6 +586,12 @@
 		U.pop = "book";
 	}
 	function closePop() { if (U.pop) { $("pop").innerHTML = ""; U.pop = null; } }
+	// a question before something that can't be undone: its own dialog, Delete in red
+	function confirmBox(title, text, act, v) {
+		$("pop").innerHTML = '<div class="scrim" data-act="cancelPop"></div><div class="dialog"><div class="dtitle">' + esc(title) + '</div><p class="hint text">' + esc(text) + '</p><div class="row end">' +
+			'<button class="btn" data-act="cancelPop" data-ml-sound="cancel">' + esc(t("Cancel")) + '</button><button class="btn main" data-act="' + act + '" data-v="' + v + '" data-ml-sound="uiselecton">' + esc(t("Delete")) + "</button></div></div>";
+		U.pop = "confirm";
+	}
 
 	// ---------------------------------------------------------------- settings
 	const VOL = [[N("Master"), N("Everything below")], [N("Printing press"), N("The press's creaks and thud, the carriage, the paper, the ink roller")],
@@ -599,9 +606,9 @@
 			(M.key.dik === 0 ? '<p class="hint" style="margin:4px 14px 0">' + esc(t("No key: open the menu from Hearthhub, SKSE Menu Framework or the press.")) + "</p>" : "");
 		h += '<div class="head mt">' + esc(t("Size")) + "</div>";
 		[["ui", N("Interface size"), N("The whole menu, larger or smaller on your screen"), .7, 1.2], ["fs", N("Text size"), N("The menu's words, larger or smaller (the book's own pages keep the game's size)"), .8, 1.4]].forEach(([k, n, s2, lo, hi]) => {
-			const val = M[k] || 1, f = (val - lo) / (hi - lo);
+			const val = M[k] || SIZE_DEF[k], f = (val - lo) / (hi - lo);
 			h += '<div class="set"><div class="main"><div class="t">' + esc(t(n)) + '</div><div class="s">' + esc(t(s2)) + '</div></div><div class="slider" data-s="' + k + '" data-lo="' + lo + '" data-hi="' + hi + '"><div class="rail"></div><div class="fill" style="width:' + (f * 100) + '%"></div><div class="knob" style="left:' + (f * 100) + '%"></div></div>' +
-				'<div class="val" id="sc' + k + '">' + Math.round(val * 100) + '%</div><button class="btn sm" data-act="resetScale" data-v="' + k + '"' + (Math.abs(val - 1) < .005 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button></div>";
+				'<div class="val" id="sc' + k + '">' + Math.round(val * 100) + '%</div><button class="btn sm" data-act="resetScale" data-v="' + k + '"' + (Math.abs(val - SIZE_DEF[k]) < .005 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button></div>";
 		});
 		h += '<div class="head mt">' + esc(t("Sound")) + '</div><p class="hint">' + esc(t("How loud Hearthquill's own sounds are. The game's volume settings don't touch these.")) + "</p>";
 		VOL.forEach(([n, s], g) => {
@@ -639,18 +646,24 @@
 			if (d.id !== S.cur) { syncDesk(); leaveCurrent(); loadDesk(d.title || "", d.author || "", d.text || "", d.id, d.eff); if (deskBuilt) ed.dataset.loaded = "1"; save(); }
 			show("desk");
 		},
+		askDelDraft: (el) => {
+			const k = +el.dataset.v, d = S.drafts[k]; if (!d) return;
+			confirmBox(tf("Delete the draft \"%s\"?", untitled(d.title)), t("Its writing is gone for good."), "delDraft", k);
+		},
 		delDraft: (el) => {
-			const k = +el.dataset.v; if (!armed("d" + k)) { arm("d" + k); renderLib(); return; }
-			U.armed = null; const d = S.drafts[k]; S.drafts.splice(k, 1); if (S.cur === d.id) S.cur = null; save();
+			const k = +el.dataset.v, d = S.drafts[k]; closePop(); if (!d) return;
+			S.drafts.splice(k, 1); if (S.cur === d.id) S.cur = null; save();
 			toast(tf("Deleted the draft \"%s\"", untitled(d.title))); renderLib();
 		},
 		read: (el) => openReader(S.lib[+el.dataset.v]),
 		closeReader: () => closeReader(),
 		printBook: (el) => { P.book = +el.dataset.v; M.result = ""; show("print"); },
-		delBook: (el) => {
-			const k = +el.dataset.v; if (!armed("b" + k)) { arm("b" + k); renderLib(); return; }
-			U.armed = null; deleteBook(k); render();
+		askDelBook: (el) => {
+			const k = +el.dataset.v, b = S.lib[k]; if (!b) return;
+			confirmBox(tf("Delete \"%s\"?", b.title), t("The bound book and its printed copies in your pack go too. Copies already sold stay in the world."), "delBook", k);
 		},
+		delBook: (el) => { const k = +el.dataset.v; closePop(); if (!S.lib[k]) return; deleteBook(k); render(); },
+		cancelPop: () => closePop(),
 		buyPress: () => {
 			if ((S.gold | 0) < PRESS_COST) { U.pressWarn = t("You need 1,000 gold."); renderPrint(); return; }
 			S.gold -= PRESS_COST; S.press = true; U.pressWarn = ""; save(); sound("gold_down"); toast(t("You bought a printing press")); render();
@@ -672,12 +685,12 @@
 		bindKey: () => { U.capture = !U.capture; renderSet(); },
 		resetKey: () => { send("ui", { key: 64 }); M.key = { dik: 64, name: "F6" }; renderSet(); },
 		unbindKey: () => { send("ui", { key: 0 }); M.key = { dik: 0, name: "None" }; renderSet(); },
-		resetScale: (el) => { M[el.dataset.v] = 1; applyScale(); sendScale(); renderSet(); },
+		resetScale: (el) => { M[el.dataset.v] = SIZE_DEF[el.dataset.v]; applyScale(); sendScale(); renderSet(); },
 		resetVol: (el) => { const g = +el.dataset.v; setVol(g, M.defs[g], true); renderSet(); },
 	};
 	document.addEventListener("click", (e) => {
 		const el = e.target.closest("[data-act]");
-		if (U.pop && !(el && (el.dataset.act === "setBook" || el.dataset.act === "pickBook"))) closePop();
+		if (U.pop === "book" && !(el && (el.dataset.act === "setBook" || el.dataset.act === "pickBook"))) closePop();
 		if (!el || el.disabled) return;
 		const f = A[el.dataset.act]; if (f) f(el);
 	});
@@ -695,8 +708,8 @@
 	document.addEventListener("mousedown", (e) => { const s = e.target.closest(".slider"); if (!s) return; dragVol = s; slide(s, e.clientX, false); e.preventDefault(); });
 	document.addEventListener("mousemove", (e) => { if (dragVol) slide(dragVol, e.clientX, false); });
 	document.addEventListener("mouseup", (e) => { if (dragVol) { const s = dragVol; dragVol = null; slide(s, e.clientX, true); renderSet(); } });
-	function sendScale() { send("ui", { scale: [M.ui || 1, M.fs || 1] }); }
-	function applyScale() { document.documentElement.style.setProperty("--fs", M.fs || 1); fit(); if (prevBook) prevBook.draw(); }
+	function sendScale() { send("ui", { scale: [M.ui || SIZE_DEF.ui, M.fs || SIZE_DEF.fs] }); }
+	function applyScale() { document.documentElement.style.setProperty("--fs", M.fs || SIZE_DEF.fs); fit(); if (prevBook) prevBook.draw(); }
 
 	// ------------------------------------------------------------ keys: Esc, the hotkey, Ctrl+S
 	let hotArmed = false, openedAt = 0;
@@ -725,7 +738,7 @@
 
 	// ------------------------------------------------------------ the stage, scaled to the window
 	function fit() {
-		const k = (Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1) * (M.ui || 1);
+		const k = (Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1) * (M.ui || SIZE_DEF.ui);
 		const st = $("stage"); st.style.setProperty("--k", k);
 		st.style.left = (window.innerWidth - 1920 * k) / 2 + "px";   // (centred; larger than the window past 100%)
 		st.style.top = (window.innerHeight - 1080 * k) / 2 + "px";
