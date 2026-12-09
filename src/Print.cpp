@@ -312,19 +312,30 @@ namespace hq::print
 		// ================================================================ 1. ink the type (P3.ink)
 		struct Ink { bool drag = false; double dx = 0, dz = 0, moved = 0; bool done = false; double rx = BEDX, rz = -24, ry = BEDTOP + .15 + .5 + RR + 5; } ink;
 		double FormeX() { return BEDX + carX; }
-		// the roller turns to the way it's pushed (its axle across the stroke, either way round), rolls as far as it goes
-		// and inks the band under its length
-		double rollA = 0;
+		// the roller turns as a brayer in the hand does: its handle stays on the near side (it never swings round to the
+		// far side - at most ~80 degrees either way), it rolls back and forth along a stroke without turning, and it eases
+		// round to a stroke's new line, read from the stroke itself (the last few units of it), not each twitch of the mouse.
+		// It rolls as far as it goes and inks the band under its length
+		double rollA = 0, rollDX = 0, rollDZ = 0;
 		void Roll(double ax, double az, double bx, double bz)
 		{
 			const double fx0 = FormeX(), mx = bx - ax, mz = bz - az, L = std::hypot(mx, mz), HL = RL / 2;
 			if (L < 1e-4) return;
-			if (L > .15) {
-				double want = std::atan2(mx, mz);
-				if (want > PI / 2) want -= PI; else if (want <= -PI / 2) want += PI;
-				double dA = want - rollA; dA = std::atan2(std::sin(dA), std::cos(dA));
-				if (dA > PI / 2) dA -= PI; else if (dA < -PI / 2) dA += PI;
-				rollA += dA * std::min(1.0, L * .35);
+			{
+				// the stroke's line: recent movement, either way along it counting the same (a back-and-forth stroke is one
+				// line), the older fading as the roller goes
+				const double keep = std::exp(-L / 4.0);
+				const double sx = mx * rollDX + mz * rollDZ < 0 ? -mx : mx, sz = mx * rollDX + mz * rollDZ < 0 ? -mz : mz;
+				rollDX = rollDX * keep + sx; rollDZ = rollDZ * keep + sz;
+				if (std::hypot(rollDX, rollDZ) > 1.5) {
+					double want = std::atan2(rollDX, rollDZ);
+					// the same line the other way round, whichever is nearer where it is now (no flip)...
+					while (want - rollA > PI / 2) want -= PI;
+					while (want - rollA < -PI / 2) want += PI;
+					// ...and the handle kept on the near side
+					want = std::clamp(want, -1.4, 1.4);
+					rollA += (want - rollA) * std::min(1.0, L * .12);
+				}
 			}
 			const double axX = std::cos(rollA), axZ = -std::sin(rollA);   // the axle
 			const double dvX = std::sin(rollA), dvZ = std::cos(rollA);    // the way it rolls
@@ -359,7 +370,7 @@ namespace hq::print
 			for (int r = 0; r < ROWS; ++r) lens[r] = r == 0 ? 12 : r % 4 == 3 ? 13 + ((r * 7) % 6) : COLS;
 			std::fill(std::begin(cov), std::end(cov), 0.f);
 			SetType(0);
-			ink = {}; rollA = 0;
+			ink = {}; rollA = 0; rollDX = rollDZ = 0;
 			Scene::Hide(idRoller, false); Scene::Hide(idDrum, false);
 			DrawForme(false);
 			std::lock_guard lk(g_hudMtx); g_hud.showDone = true;
