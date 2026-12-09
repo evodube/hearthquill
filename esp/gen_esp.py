@@ -4,6 +4,10 @@
                                        are restored per save by the SKSE plugin from the co-save)
   0xA00        HQ_PressActivator       ACTI, meshes\\Hearthquill\\HQ_Press.nif
   0xA01-0xA04  HQ_InkRoller, HQ_Awl, HQ_Needle, HQ_PasteBrush   STAT props for the print minigame
+  0xA10        HQ_BooksellerPerk       PERK (hidden, given to the player): better prices with merchants in HQ_Booksellers,
+                                       2% a reputation level past the first (buying x0.98, selling x1.02 each, stacking)
+  0xA11        HQ_RepLevel             GLOB, the reputation level 0-9 (kept by the DLL)
+  0xA12        HQ_Booksellers          FACT (hidden): merchants who've bought the player's books (joined by the DLL)
   0xB00-0xB2C  HQ_CoverArt_<cover>_<dye>  STAT inventory art (book menu + inventory) for each dyed cover:
                                        0xB00 + cover * 5 + (dye - 1), covers and dyes in BookPool.cpp's order
 
@@ -19,6 +23,8 @@ BOOK_BASE = 0x800
 PRESS_ID = 0xA00
 PROPS = [('HQ_InkRoller', 'HQ_InkRoller.nif'), ('HQ_Awl', 'HQ_Awl.nif'), ('HQ_Needle', 'HQ_Needle.nif'), ('HQ_PasteBrush', 'HQ_PasteBrush.nif')]
 VENDOR_ITEM_BOOK = 0x000937A2          # Skyrim.esm keyword VendorItemBook: merchants that buy books (937A5 is the spell tomes')
+PERK_ID, GLOB_ID, FACT_ID = 0xA10, 0xA11, 0xA12
+LEVELS = 10
 COVER_ART = 0xB00
 COVER_IDS = ['basicbook01', 'book02lowpoly02', 'book02lowpoly', 'basicbook03', 'basicbook04', 'basicbook05', 'basicbook06',
              'basicbook07', 'book02mg03lowpoly']
@@ -69,6 +75,22 @@ def book(i):
         sub('CNAM', z('')),
     ])
 
+def ctda(op, value, fn, p1):
+    # compare op (high bits: 0x00 ==, 0x60 >=), value, function, param 1; run on subject
+    return sub('CTDA', struct.pack('<B3xfHHIIIIi', op, value, fn, 0, p1, 0, 0, 0, -1))
+
+def bookseller_perk():
+    subs = [sub('EDID', z('HQ_BooksellerPerk')), sub('FULL', z("Bookseller's Friend")),
+            sub('DESC', z('Merchants who sell your books trade on better terms, more so as your name grows.')),
+            sub('DATA', bytes([0, 0, 1, 0, 1]))]                          # not a trait, level 0, 1 rank, not playable, hidden
+    for k in range(1, LEVELS):
+        for ep, mult in ((0x08, .98), (0x3C, 1.02)):                     # Mod Buy Prices, Mod Sell Prices (as Haggling/Allure)
+            subs += [sub('PRKE', bytes([2, 0, 0])), sub('DATA', bytes([ep, 3, 2])),   # entry point, multiply value, 2 tabs
+                     sub('PRKC', b'\0'), ctda(0x60, float(k), 74, fid(GLOB_ID)),     # perk owner: GetGlobalValue HQ_RepLevel >= k
+                     sub('PRKC', b'\1'), ctda(0x00, 1.0, 71, fid(FACT_ID)),          # speaker: GetInFaction HQ_Booksellers == 1
+                     sub('EPFT', b'\1'), sub('EPFD', struct.pack('<f', mult)), sub('PRKF', b'')]
+    return record('PERK', fid(PERK_ID), subs)
+
 def main():
     mesh = os.path.join(ROOT, 'data', 'meshes', 'Hearthquill')
     recs = {'BOOK': [book(i) for i in range(POOL)]}
@@ -85,7 +107,10 @@ def main():
             recs['STAT'].append(record('STAT', fid(COVER_ART + c * 5 + d), [
                 sub('EDID', z(f'HQ_CoverArt_{cid}_{dye}')), sub('OBND', obnd_from_nif(os.path.join(mesh, 'Covers', 'Inv', f'{cid}_{dye}.nif'))),
                 sub('MODL', z('Hearthquill\\' + nif)), sub('DNAM', struct.pack('<fI', 90.0, 0))]))
-    order = ['STAT', 'ACTI', 'BOOK']                                  # vanilla top-level group order
+    recs['GLOB'] = [record('GLOB', fid(GLOB_ID), [sub('EDID', z('HQ_RepLevel')), sub('FNAM', b's'), sub('FLTV', struct.pack('<f', 0))])]
+    recs['FACT'] = [record('FACT', fid(FACT_ID), [sub('EDID', z('HQ_Booksellers')), sub('DATA', struct.pack('<I', 1))])]   # hidden from the player
+    recs['PERK'] = [bookseller_perk()]
+    order = ['GLOB', 'FACT', 'ACTI', 'BOOK', 'STAT', 'PERK']            # top-level groups in vanilla's order
     nrec = sum(len(v) for v in recs.values()) + len(recs)
     tes4 = record('TES4', 0, [
         sub('HEDR', struct.pack('<fII', 1.71, nrec, 0xFFF)),

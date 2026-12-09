@@ -19,4 +19,6 @@ namespace hq::pool
 	void               Apply(std::size_t libIndex);               // title, cover, value onto its form
 	void               ApplyAll();                                // after load / revert / a reputation level
 	const char*        CoverModel(std::uint8_t cover, std::uint8_t dye);
+	void               SyncBookseller();                          // the price perk on the player, its level global
+	void               JoinBooksellers(RE::Actor* merchant);      // a merchant who bought your books
 }

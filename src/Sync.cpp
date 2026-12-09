@@ -208,6 +208,10 @@ namespace hq::sync
 						while (l && l->parentLoc && !l->HasKeywordString("LocTypeCity") && !l->HasKeywordString("LocTypeTown") && !l->HasKeywordString("LocTypeSettlement")) l = l->parentLoc;
 						if (l && l->GetName() && *l->GetName()) where = l->GetName();
 					}
+				// the merchant: one of your booksellers now (better prices with them as your reputation grows)
+				if (auto* mtm = RE::MenuTopicManager::GetSingleton())
+					if (auto sp = mtm->speaker.get())
+						if (auto* a = sp->As<RE::Actor>()) pool::JoinBooksellers(a);
 				if (!page["readers"].is_array()) page["readers"] = json::array();
 				page["readers"].push_back({ { "ref", e->newContainer }, { "form", book->GetFormID() }, { "n", e->itemCount }, { "day", game::DaysPassed() }, { "where", where } });
 				st.page = page.dump();
@@ -281,7 +285,7 @@ namespace hq::sync
 			RE::SendHUDMessage::ShowHUDMessage(msg.c_str());
 			logger::info("{} (+{:.1f} reputation)", msg, gained);
 		}
-		if (rules::LevelOf(st.xp) > before) RE::SendHUDMessage::ShowHUDMessage(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more").c_str());
+		if (rules::LevelOf(st.xp) > before) RE::SendHUDMessage::ShowHUDMessage(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more, and your booksellers trade on better terms").c_str());
 	}
 
 	void InstallSales()

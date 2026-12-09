@@ -175,5 +175,27 @@ namespace hq::pool
 				if (auto* art = ArtFor(0)) g_forms[i]->inventoryModel = art;
 			}
 		for (std::size_t i = 0; i < GetState().slots.size(); ++i) Apply(i);
+		SyncBookseller();
+	}
+
+	// Bookseller's Friend (Hearthquill.esp's hidden perk): on the player, and its level global kept to the reputation
+	// level - merchants in HQ_Booksellers (the ones who've bought your books) trade on better terms as it rises
+	void SyncBookseller()
+	{
+		auto* dh = RE::TESDataHandler::GetSingleton();
+		auto* pc = RE::PlayerCharacter::GetSingleton();
+		if (!dh || !pc) return;
+		if (auto* g = dh->LookupForm<RE::TESGlobal>(0xA11, kPlugin)) g->value = static_cast<float>(rules::LevelOf(GetState().xp));
+		if (auto* perk = dh->LookupForm<RE::BGSPerk>(0xA10, kPlugin); perk && !pc->HasPerk(perk)) pc->AddPerk(perk);
+	}
+
+	void JoinBooksellers(RE::Actor* merchant)
+	{
+		auto* dh = RE::TESDataHandler::GetSingleton();
+		if (!dh || !merchant) return;
+		if (auto* f = dh->LookupForm<RE::TESFaction>(0xA12, kPlugin); f && !merchant->IsInFaction(f)) {
+			merchant->AddToFaction(f, 0);
+			logger::info("{} now sells your books: better prices with them as your name grows", merchant->GetName());
+		}
 	}
 }
