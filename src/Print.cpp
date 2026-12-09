@@ -356,13 +356,13 @@ namespace hq::print
 		struct InkScore { double even; int heavy; double score; };
 		InkScore ScoreInk()
 		{
-			int n = 0, g = 0, b = 0;
+			int n = 0, g = 0, b = 0, h = 0;
 			for (int r = 0; r < ROWS; ++r) for (int c = 0; c < COLS; ++c) {
 				if (!InCell(c, r)) continue;
 				++n; const float v = cov[r * COLS + c];
-				if (v > 2.6f) ++b; else if (v >= .8f) ++g;
+				if (v > 2.6f) ++b; else if (v >= .8f) { ++g; if (v > 1.7f) ++h; }   // (heavy, short of a blot: half marks)
 			}
-			return { (double)g / n, b, 100.0 * g / n - b * 3 };
+			return { (double)g / n, b, 100.0 * (g - .5 * h) / n - b * 3 };
 		}
 		void InkStart()
 		{
@@ -439,7 +439,7 @@ namespace hq::print
 				After(.6, [d] {
 					Label(""); View("pull");
 					Audio::Play({ "creak_0", .35f, 1.25f });   // the frisket and tympan's hinges
-					TweenTo(frisketA, DEG(-134), .7, [d] { Audio::Play({ "latch_0", .45f, 1.1f }); TweenTo(tympanA, DEG(-136), .9, [d] { Audio::Play({ "latch_0", .5f, .9f }); bedTarget = -BEDX; Audio::Play({ "carriage_0", .6f, 1.f }); After(1.4, [d] { g_paperSum += 100 - d * 4; StartStep(2); }); }); });
+					TweenTo(frisketA, DEG(-134), .7, [d] { Audio::Play({ "latch_0", .45f, 1.1f }); TweenTo(tympanA, DEG(-136), .9, [d] { Audio::Play({ "latch_0", .5f, .9f }); bedTarget = -BEDX; Audio::Play({ "carriage_0", .6f, 1.f }); After(1.4, [d] { g_paperSum += std::max(0.0, 100 - d * 8); StartStep(2); }); }); });
 				});
 			}
 		}
@@ -450,16 +450,16 @@ namespace hq::print
 		{
 			View("pull"); Label("First pull"); pl = {}; pullP = 0;
 			After(.5, [] { pl.ready = true; });
-			Meter(0, .66f, .80f, true);
+			Meter(0, .68f, .78f, true);
 		}
 		void PullRelease()
 		{
 			if (pl.doneV >= 0) return;
 			pl.drag = false;
 			if (pullP > .08) { const int n = std::max(1, Audio::Count("creak_")); Audio::Play({ "creak_" + std::to_string(static_cast<int>(Audio::Now() * 7) % n), .55f, .82f }); }   // the bar swinging back
-			const double lo = .66, hi = .80, mid = (lo + hi) / 2, hw = (hi - lo) / 2, d = std::abs(pullP - mid);
+			const double lo = .68, hi = .78, mid = (lo + hi) / 2, hw = (hi - lo) / 2, d = std::abs(pullP - mid);
 			// the press never fails: hauled to the end the bar just stops, a heavy impression; too light a faint one
-			pl.doneV = d <= hw ? 100 - d / hw * 25 : std::max(25.0, 75 - (d - hw) * 420);
+			pl.doneV = d <= hw ? 100 - d / hw * 30 : std::max(25.0, 70 - (d - hw) * 420);
 			pl.scores.push_back(pl.doneV);
 			Label(pl.doneV >= 75 ? "A clean impression" : pullP > hi ? "Too hard: a heavy impression" : "Too light: a faint impression", pl.doneV < 50 ? 2 : 1);
 			After(.9, [] {
@@ -493,7 +493,7 @@ namespace hq::print
 				if (before < .9 && pullP >= .9) Audio::Take("creak_", .7f, .05f);
 			}
 			if (released && pl.drag) { if (pullP > .08) PullRelease(); pl.drag = false; }
-			if (pl.doneV < 0 || pl.pull == 0) Meter((float)pullP, .66f, .80f, true);
+			if (pl.doneV < 0 || pl.pull == 0) Meter((float)pullP, .68f, .78f, true);
 		}
 
 		// ================================================================ 4. bind the book (P3.bind)
@@ -786,7 +786,7 @@ namespace hq::print
 		void PlaceRig();
 		void FinishCut()
 		{
-			bd.cutScore = std::clamp((int)std::round(100 - std::max(0.0, bd.devSum / std::max(1.0, bd.devN) - .5) * 22), 0, 100);
+			bd.cutScore = std::clamp((int)std::round(100 - std::max(0.0, bd.devSum / std::max(1.0, bd.devN) - .3) * 30), 0, 100);
 			Scene::Hide(idShears, true); Scene::Hide(idShearsB, true);
 			Label(bd.cutScore >= 80 ? "A clean cut" : bd.cutScore >= 50 ? "A little wavy" : "Ragged edges", bd.cutScore >= 50 ? 1 : 2);
 			// the cut piece stays lying where it was cut, the rest of the hide round it (the hole showed bare wood until the
@@ -1078,7 +1078,9 @@ namespace hq::print
 		{
 			double avg = 0; for (double s : g_scores) avg += s; avg /= 4;
 			// smudged is the ink's fault: badly inked type smudges the copies whatever the rest averages
-			const auto grade = g_scores.size() > 0 && g_scores[0] < 40 ? rules::Grade::Smudged : rules::GradeOf(avg);
+			auto grade = g_scores.size() > 0 && g_scores[0] < 40 ? rules::Grade::Smudged : rules::GradeOf(avg);
+			if (grade == rules::Grade::Fine)
+				for (double sc : g_scores) if (sc < rules::kFineFloor) { grade = rules::Grade::Good; break; }
 			auto& st = GetState();
 			auto  j = nlohmann::json::parse(st.page.empty() ? "{}" : st.page, nullptr, false);
 			std::string result;
@@ -1091,7 +1093,7 @@ namespace hq::print
 				const double    effChars = g_book < (int)st.lib.size() ? st.lib[g_book].effChars : 0.0;
 				const long long value = rules::BookValue(static_cast<std::size_t>(effChars), rules::LevelOf(j.value("xp", 0)), grade);
 				char hint[384];
-				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 80+, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
+				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 85+ with no step under 70, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);
 				result = gname + ": " + std::to_string(g_copies) + (g_copies > 1 ? " copies" : " copy") + " of \"" + b.value("title", "") + "\"\n" + hint;
 				sync::FromPage(j.dump());
@@ -1592,7 +1594,7 @@ namespace hq::print
 			}
 			y += F->g15->FontSize + S(10) + S(12);
 			RichC(dl, F->g16, W * .5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
-				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 80 Fine \xC2\xB7 under 50 (or Ink under 40) Smudged", false);
+				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 85 Fine (no step under 70) \xC2\xB7 under 50 (or Ink under 40) Smudged", false);
 			y += F->g16->FontSize * 1.45f + S(14);
 			{
 				const char* names[4] = { "Inked", "Paper laid", "Pressed", "Bound" };

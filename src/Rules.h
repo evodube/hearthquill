@@ -27,7 +27,8 @@ namespace hq::rules
 	inline constexpr double GradeMult(Grade g) { return g == Grade::Fine ? 1.1 : g == Grade::Smudged ? .85 : 1.0; }
 	inline constexpr const char* GradeName(Grade g) { return g == Grade::Fine ? "Fine" : g == Grade::Smudged ? "Smudged" : "Good"; }
 	// average of the four print steps (0-100 each): Fine at 80+, Smudged under 50
-	inline Grade GradeOf(double avg) { return avg >= 80 ? Grade::Fine : avg >= 50 ? Grade::Good : Grade::Smudged; }
+	inline Grade GradeOf(double avg) { return avg >= 85 ? Grade::Fine : avg >= 50 ? Grade::Good : Grade::Smudged; }
+	constexpr double kFineFloor = 70;   // and for Fine, no step under this: one good step can't carry a sloppy one
 
 	// JS Math.round (halves round up, toward +infinity)
 	inline long long JsRound(double x) { return static_cast<long long>(std::floor(x + .5)); }
