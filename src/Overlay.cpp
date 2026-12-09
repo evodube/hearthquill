@@ -36,8 +36,8 @@ namespace hq::overlay
 		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
 		std::atomic<bool>          g_lab{ false };   // the print run's scene is up: its view under the interface
 		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
-		std::atomic<bool>          g_binding{ false };
-		std::atomic<ULONGLONG>     g_bindAt{ 0 };          // (a key not pressed within 10 s cancels it)   // Settings' "Change": the next key pressed is the menu key
+		std::atomic<bool>          g_binding{ false };   // Settings' "Change": the next key pressed is the menu key
+		std::atomic<ULONGLONG>     g_bindAt{ 0 };        // (a key not pressed within 10 s cancels it)
 		std::mutex                 g_tabMtx;
 		std::string                g_wantTab = "desk";
 
