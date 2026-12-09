@@ -1,9 +1,10 @@
 #include "SmfPage.h"
-#include "Audio.h"
-#include "Overlay.h"
-
+// (the framework's header first: its own ImFont is declared as `struct ImFont`, which would name Overlay.h's global one)
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 #include "SKSEMenuFramework.h"
+
+#include "Audio.h"
+#include "Overlay.h"
 
 namespace hq::smf
 {
