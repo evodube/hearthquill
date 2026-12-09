@@ -10,6 +10,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(ROOT, 'data', 'SKSE', 'Plugins', 'Hearthquill', 'Translations', 'Hearthquill_english.po')
 LIT = r'"(?:[^"\\]|\\.)*"'
 CALL = re.compile(r'(?<![A-Za-z0-9_])(?:T|F|N_|hq::tr::F)\(\s*((?:%s\s*)+)' % LIT)
+# the Magelight page's script: t(), tf(), N()
+JSCALL = re.compile(r'(?<![A-Za-z0-9_.])(?:t|tf|N)\(\s*(%s)' % LIT)
+PAGE = os.path.join(ROOT, 'data', 'Magelight', 'Hearthquill', 'views', 'menu', 'menu.js')
 
 
 def decode(lits):
@@ -20,6 +23,8 @@ def decode(lits):
             c = s[i]
             if c == '\\':
                 n = s[i + 1]
+                if n == 'u':
+                    b += chr(int(s[i + 2:i + 6], 16)).encode('utf-8'); i += 6; continue
                 if n == 'x':
                     m = re.match(r'[0-9A-Fa-f]{1,2}', s[i + 2:]); b.append(int(m.group(0), 16)); i += 2 + len(m.group(0)); continue
                 b += {'n': b'\n', 't': b'\t', '"': b'"', '\\': b'\\', "'": b"'"}.get(n, n.encode()); i += 2; continue
@@ -41,6 +46,12 @@ def main():
             if not re.search(r'[A-Za-z]{2,}', text): continue
             line = src.count('\n', 0, m.start()) + 1
             seen.setdefault(text, []).append(f'{os.path.relpath(p, ROOT)}:{line}')
+    src = open(PAGE, encoding='utf-8').read()
+    for m in JSCALL.finditer(src):
+        text = decode(m.group(1))
+        if not re.search(r'[A-Za-z]{2,}', text): continue
+        line = src.count('\n', 0, m.start()) + 1
+        seen.setdefault(text, []).append(f'{os.path.relpath(PAGE, ROOT)}:{line}')
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         f.write('# Hearthquill translation template (English).\n'

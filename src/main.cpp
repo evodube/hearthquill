@@ -5,6 +5,7 @@
 #include "Audio.h"
 #include "Sync.h"
 #include "SmfPage.h"
+#include "WebMenu.h"
 #include "Hub.h"
 #include <thread>
 #include "lab/Render3D.h"
@@ -58,6 +59,7 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			hq::tr::Load();            // the game language's translation, if any
 			hq::rules::LoadWords();   // the dictionaries a book's craft is judged by (before any book is priced)
+			hq::webmenu::Startup();    // the menu as a Magelight UI page, if Magelight is installed
 			if (!hq::pool::Init()) return;
 			hq::booktext::Install();
 			hq::overlay::SetMenuKey(g_menuKey);

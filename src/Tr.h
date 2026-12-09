@@ -10,6 +10,7 @@ namespace hq::tr
 	std::string F(const char* enFmt, ...);   // printf on the translated format (keep its %s / %d in the same order)
 	const std::string& Language();
 	std::size_t        Count();      // texts the loaded file translates
+	std::string        AllJson();    // every translation, {English: translated} (for the Magelight page)
 }
 using hq::tr::T;
 using hq::tr::F;

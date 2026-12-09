@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <atomic>
+#include <nlohmann/json.hpp>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -87,4 +88,12 @@ namespace hq::tr
 
 	const std::string& Language() { return g_lang; }
 	std::size_t        Count() { const Map* m = g_cur; return m ? m->size() : 0; }
+
+	std::string AllJson()
+	{
+		const Map* m = g_cur;
+		nlohmann::json j = nlohmann::json::object();
+		if (m) for (const auto& [k, v] : *m) j[k] = v;
+		return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+	}
 }

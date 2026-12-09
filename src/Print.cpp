@@ -1,4 +1,5 @@
 #include "Print.h"
+#include "WebMenu.h"
 #include "Audio.h"
 
 #include "BookPool.h"
@@ -1119,6 +1120,7 @@ namespace hq::print
 		{
 			Close();
 			hq::menu::ShowResult(g_result);
+			hq::webmenu::SetResult(g_result);
 			hq::overlay::Open("print");
 		}
 

@@ -118,6 +118,10 @@ jobs:
           Copy-Item -Recurse data/meshes "$out/Data/meshes"
           Copy-Item -Recurse data/textures "$out/Data/textures"
           Copy-Item -Recurse data/SKSE/Plugins/Hearthquill "$out/Data/SKSE/Plugins/Hearthquill"
+          # the menu as a Magelight UI page: the page, and the covers and fonts it shows (the same files the ImGui menu uses)
+          Copy-Item -Recurse data/Magelight "$out/Data/Magelight"
+          Copy-Item -Recurse data/SKSE/Plugins/Hearthquill/Covers "$out/Data/Magelight/Hearthquill/views/menu/covers"
+          Copy-Item -Recurse data/SKSE/Plugins/Hearthquill/Fonts "$out/Data/Magelight/Hearthquill/views/menu/fonts"
           Copy-Item CREDITS.md "$out/Data/SKSE/Plugins/Hearthquill-CREDITS.md"
           Copy-Item LICENSE.txt "$out/Data/SKSE/Plugins/Hearthquill-LICENSE.txt"
           Get-ChildItem -Recurse $out | Format-Table FullName, Length

@@ -9,3 +9,7 @@ preview/dumpb.html
 preview/test.html
 tools/__pycache__/
 art/vanilla/
+
+# the menu page's fonts and covers: copied from data/SKSE/Plugins/Hearthquill by the build (and for a local look)
+data/Magelight/Hearthquill/views/menu/fonts/
+data/Magelight/Hearthquill/views/menu/covers/

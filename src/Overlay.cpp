@@ -2,6 +2,7 @@
 // (src/Overlay.cpp there), which has been through players' setups: the input dispatch hook, keys read back from Windows so
 // none stick, the game paused and its controls off while the menu is open.
 #include "Overlay.h"
+#include "WebMenu.h"
 #include "Hub.h"
 #include "Sync.h"
 
@@ -154,6 +155,7 @@ namespace hq::overlay
 						}
 						continue;
 					}
+					if (webmenu::IsOpen()) continue;   // the Magelight page has the keys (it closes itself on the hotkey, unless typing)
 					const bool typing = g_open && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 					if (down && code == g_menuKey && !typing && !g_lab) {   // the menu key opens and closes the menu
 						// (once a press: a key seen twice - another plugin handing it on again - doesn't close what it opened)
@@ -162,7 +164,7 @@ namespace hq::overlay
 						if (now - s_last < 250) continue;
 						s_last = now;
 						if (g_open || g_wantOpen) Close();
-						else if (g_menuKeyOn && !GameMenuBlocks()) Open("desk");
+						else if (g_menuKeyOn && !GameMenuBlocks()) Open("desk");   // (the Magelight page, if it's there)
 						continue;
 					}
 					if (!g_open) continue;
@@ -457,7 +459,7 @@ namespace hq::overlay
 			if (sc != g_sc) return;
 			{   // every few seconds, out of the menus: copies a day on merchants' shelves are bought and read (game thread)
 				static auto s_next = std::chrono::steady_clock::now();
-				if (const auto now = std::chrono::steady_clock::now(); now >= s_next && !g_open && !g_wantOpen && !g_lab) {
+				if (const auto now = std::chrono::steady_clock::now(); now >= s_next && !g_open && !g_wantOpen && !g_lab && !webmenu::IsOpen()) {
 					s_next = now + std::chrono::seconds(10);
 					if (auto* t = SKSE::GetTaskInterface()) t->AddTask([] { sync::CheckReaders(); });
 				}
@@ -557,14 +559,15 @@ namespace hq::overlay
 
 	void Open(std::string_view tab)
 	{
+		if (!g_lab && webmenu::Available()) { webmenu::Open(tab); return; }   // Magelight UI's page, in the Dear Diary look
 		{ std::lock_guard lk(g_tabMtx); g_wantTab = tab; }
 		g_wantOpen = true;
 	}
-	void Close() { g_wantOpen = false; }
-	bool IsOpen() { return g_open || g_wantOpen; }
+	void Close() { webmenu::Close(); g_wantOpen = false; }
+	bool IsOpen() { return g_open || g_wantOpen || webmenu::IsOpen(); }
 	bool LauncherOpen()
 	{
-		if (g_open || g_wantOpen) return true;
+		if (IsOpen()) return true;
 		if (g_lab || GameMenuBlocks()) {
 			logger::info("Hearthhub: the menu can't open now (the print run is up, or a game menu / conversation is)");
 			return false;
