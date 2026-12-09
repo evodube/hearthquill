@@ -905,18 +905,7 @@ namespace hq::print
 					CutTo(hx, hz);
 					const double c = CutCoverage();
 					Label(c >= 1 ? "Cut 100%" : "Cut " + std::to_string(std::min(99, (int)std::floor(c * 100))) + "% - follow the scored line all the way round");
-					if (c >= .96) {   // the last bits closed along the line: cut all the way round
-						for (std::size_t i = 0; i < bd.per.size(); ++i) {
-							if (bd.cut[i]) continue;
-							bd.cut[i] = 1;
-							const bool horiz = std::abs(std::abs(bd.per[i].second) - OZ) < 1e-6;
-							const double x = bd.per[i].first + HX, z = bd.per[i].second + HZ;
-							bd.trail.push_back({ 1e9, 1e9 });
-							bd.trail.push_back({ x - (horiz ? .3 : 0), z - (horiz ? 0 : .3) });
-							bd.trail.push_back({ x + (horiz ? .3 : 0), z + (horiz ? 0 : .3) });
-						}
-						bd.trail.push_back({ 1e9, 1e9 });
-						g_hideDirty = true;
+					if (c >= 1) {   // cut all the way round, by the player's own hand (short stepped-over gaps count: CutCoverage)
 						Label("Cut 100%");
 						bd.drag = false; bd.phase = "cutdone"; FinishCut();
 					}
@@ -1683,7 +1672,7 @@ namespace Grind
 			}
 			if (g_step == 3 && bd.phase == "punch" && !bd.pushing) h.meter = false;
 			if (g_step == 3 && bd.phase == "sew") { h.meter = true; h.n = (float)bd.si / 5; h.z0 = h.z1 = 1; h.redEnd = false; }
-			if (g_step == 3 && bd.phase == "cut") { h.meter = true; h.n = (float)std::min(1.0, CutCoverage() / .96); h.z0 = h.z1 = 1; h.redEnd = false; }
+			if (g_step == 3 && bd.phase == "cut") { h.meter = true; h.n = (float)std::min(1.0, CutCoverage()); h.z0 = h.z1 = 1; h.redEnd = false; }
 			if (g_step == 3 && bd.phase == "glue") {
 				int n = 0; for (char c : bd.glue) n += c;
 				h.meter = true; h.n = (float)std::min(1.0, n / (24.0 * 12) / .92); h.z0 = h.z1 = 1; h.redEnd = false;
