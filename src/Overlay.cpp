@@ -36,7 +36,8 @@ namespace hq::overlay
 		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
 		std::atomic<bool>          g_lab{ false };   // the print run's scene is up: its view under the interface
 		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
-		std::atomic<bool>          g_binding{ false };   // Settings' "Change": the next key pressed is the menu key
+		std::atomic<bool>          g_binding{ false };
+		std::atomic<ULONGLONG>     g_bindAt{ 0 };          // (a key not pressed within 10 s cancels it)   // Settings' "Change": the next key pressed is the menu key
 		std::mutex                 g_tabMtx;
 		std::string                g_wantTab = "desk";
 
@@ -141,8 +142,10 @@ namespace hq::overlay
 				if (!down && !up) continue;
 				const bool keyboard = e->GetDevice() == RE::INPUT_DEVICE::kKeyboard;
 				if (keyboard) {
-					// changing the hotkey: the next key down becomes it (Esc cancels); nothing else sees that press
-					if (g_binding && g_open) {
+					// changing the hotkey (from the Settings tab or SKSE Menu Framework's page): the next key down becomes it
+					// (Esc cancels); nothing else sees that press
+					if (g_binding && ::GetTickCount64() - g_bindAt > 10000) g_binding = false;
+					if (g_binding) {
 						if (down) {
 							if (code != 0x01) SaveMenuKey(code);
 							g_binding = false;
@@ -555,13 +558,17 @@ namespace hq::overlay
 		{ std::lock_guard lk(g_tabMtx); g_wantTab = tab; }
 		g_wantOpen = true;
 	}
-	void Close() { g_wantOpen = false; g_binding = false; }
+	void Close() { g_wantOpen = false; }
 	bool IsOpen() { return g_open || g_wantOpen; }
 	void SetMenuKey(std::uint32_t dik) { g_menuKey = dik; }
 	std::uint32_t GetMenuKey() { return g_menuKey; }
-	void StartBind() { g_binding = true; }
+	void StartBind() { g_bindAt = ::GetTickCount64(); g_binding = true; }
 	void CancelBind() { g_binding = false; }
-	bool IsBinding() { return g_binding; }
+	bool IsBinding()
+	{
+		if (g_binding && ::GetTickCount64() - g_bindAt > 10000) g_binding = false;
+		return g_binding;
+	}
 	void SaveMenuKey(std::uint32_t dik)
 	{
 		g_menuKey = dik;

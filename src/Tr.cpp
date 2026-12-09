@@ -3,13 +3,19 @@
 #include <cstdarg>
 #include <filesystem>
 #include <fstream>
+#include <atomic>
+#include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace hq::tr
 {
 	namespace
 	{
-		std::unordered_map<std::string, std::string> g_map;
+		using Map = std::unordered_map<std::string, std::string>;
+		// the loaded translation; a reload makes a new one and keeps the old (texts handed out stay valid)
+		std::vector<std::unique_ptr<Map>> g_maps;
+		std::atomic<const Map*>           g_cur{ nullptr };
 		std::string                                  g_lang = "english";
 
 		// a .po string literal's contents ("..." with \n \t \" \\ escapes), appended to out
@@ -30,6 +36,9 @@ namespace hq::tr
 
 	void Load()
 	{
+		auto  owned = std::make_unique<Map>();
+		auto& g_map = *owned;
+		struct Publish { std::unique_ptr<Map>& m; ~Publish() { g_cur = m.get(); g_maps.push_back(std::move(m)); } } publish{ owned };
 		if (auto* s = RE::GetINISetting("sLanguage:General"); s && s->GetString() && *s->GetString()) {
 			g_lang = s->GetString();
 			for (auto& c : g_lang) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -56,9 +65,10 @@ namespace hq::tr
 
 	const char* T(const char* en)
 	{
-		if (!en || g_map.empty()) return en;
-		const auto it = g_map.find(en);
-		return it == g_map.end() ? en : it->second.c_str();
+		const Map* m = g_cur;
+		if (!en || !m || m->empty()) return en;
+		const auto it = m->find(en);
+		return it == m->end() ? en : it->second.c_str();
 	}
 
 	std::string F(const char* enFmt, ...)
@@ -76,4 +86,5 @@ namespace hq::tr
 	}
 
 	const std::string& Language() { return g_lang; }
+	std::size_t        Count() { const Map* m = g_cur; return m ? m->size() : 0; }
 }

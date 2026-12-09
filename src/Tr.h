@@ -9,6 +9,7 @@ namespace hq::tr
 	const char* T(const char* en);       // the translation, or en
 	std::string F(const char* enFmt, ...);   // printf on the translated format (keep its %s / %d in the same order)
 	const std::string& Language();
+	std::size_t        Count();      // texts the loaded file translates
 }
 using hq::tr::T;
 using hq::tr::F;

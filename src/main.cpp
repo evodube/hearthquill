@@ -4,6 +4,7 @@
 #include "Overlay.h"
 #include "Audio.h"
 #include "Sync.h"
+#include "SmfPage.h"
 #include <thread>
 #include "lab/Render3D.h"
 #include "lab/Scene.h"
@@ -49,6 +50,9 @@ namespace
 	void OnMessage(SKSE::MessagingInterface::Message* m)
 	{
 		switch (m->type) {
+		case SKSE::MessagingInterface::kPostLoad:
+			hq::smf::Register();       // the settings page in SKSE Menu Framework, if it's installed
+			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			hq::tr::Load();            // the game language's translation, if any
 			hq::rules::LoadWords();   // the dictionaries a book's craft is judged by (before any book is priced)

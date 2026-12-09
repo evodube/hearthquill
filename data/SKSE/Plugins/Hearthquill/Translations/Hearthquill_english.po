@@ -222,11 +222,11 @@ msgstr ""
 msgid "The key that opens and closes this menu."
 msgstr ""
 
-#: src/Menu.cpp:473
+#: src/Menu.cpp:473 src/SmfPage.cpp:24
 msgid "Menu key"
 msgstr ""
 
-#: src/Menu.cpp:477
+#: src/Menu.cpp:477 src/SmfPage.cpp:23
 msgid "Press a key...  (Esc cancels)"
 msgstr ""
 
@@ -250,19 +250,19 @@ msgstr ""
 msgid "How loud Hearthquill's own sounds are. The game's volume settings don't touch these."
 msgstr ""
 
-#: src/Menu.cpp:489
+#: src/Menu.cpp:489 src/SmfPage.cpp:34
 msgid "Master"
 msgstr ""
 
-#: src/Menu.cpp:489
+#: src/Menu.cpp:489 src/SmfPage.cpp:34
 msgid "Printing press"
 msgstr ""
 
-#: src/Menu.cpp:489
+#: src/Menu.cpp:489 src/SmfPage.cpp:34
 msgid "Binding bench"
 msgstr ""
 
-#: src/Menu.cpp:489
+#: src/Menu.cpp:489 src/SmfPage.cpp:34
 msgid "Shop and reader"
 msgstr ""
 
@@ -992,6 +992,14 @@ msgstr ""
 
 #: src/Rules.h:91
 msgid "Leather"
+msgstr ""
+
+#: src/SmfPage.cpp:47
+msgid "%s: %d texts translated"
+msgstr ""
+
+#: src/SmfPage.cpp:48
+msgid "%s: no translation file, Hearthquill is in English"
 msgstr ""
 
 #: src/Sync.cpp:284
