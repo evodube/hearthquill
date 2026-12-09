@@ -1,4 +1,7 @@
 #pragma once
+#ifndef N_
+#define N_(s) s   // a text to translate (src/Tr.h)
+#endif
 // Hearthquill rules: a line-for-line port of the preview (preview/index.html), so the game prices,
 // grades and sells exactly as the preview does. tests/rules_test checks this file against the preview's
 // own JavaScript; keep the two in step.
@@ -18,14 +21,14 @@ namespace hq::rules
 
 	// reputation: [threshold, title]; REPM is the price multiplier per level
 	inline constexpr std::array<int, 10>         kLevelXp{ 0, 10, 30, 60, 100, 160, 240, 350, 500, 700 };
-	inline constexpr std::array<const char*, 10> kLevelName{ "Unknown Scribbler", "Hopeful Writer", "Local Writer",
-		"Published Author", "Known Author", "Respected Author", "Renowned Author", "Celebrated Author", "Famous Author",
-		"Master of the Written Word" };
+	inline constexpr std::array<const char*, 10> kLevelName{ N_("Unknown Scribbler"), N_("Hopeful Writer"), N_("Local Writer"),
+		N_("Published Author"), N_("Known Author"), N_("Respected Author"), N_("Renowned Author"), N_("Celebrated Author"), N_("Famous Author"),
+		N_("Master of the Written Word") };
 	inline constexpr std::array<double, 10> kRepM{ 1, 1.2, 1.4, 1.6, 1.8, 2, 2.25, 2.5, 2.75, 3 };
 
 	enum class Grade : std::uint8_t { Fine, Good, Smudged };
 	inline constexpr double GradeMult(Grade g) { return g == Grade::Fine ? 1.1 : g == Grade::Smudged ? .85 : 1.0; }
-	inline constexpr const char* GradeName(Grade g) { return g == Grade::Fine ? "Fine" : g == Grade::Smudged ? "Smudged" : "Good"; }
+	inline constexpr const char* GradeName(Grade g) { return g == Grade::Fine ? N_("Fine") : g == Grade::Smudged ? N_("Smudged") : N_("Good"); }
 	// average of the four print steps (0-100 each): Fine at 80+, Smudged under 50
 	inline Grade GradeOf(double avg) { return avg >= 85 ? Grade::Fine : avg >= 50 ? Grade::Good : Grade::Smudged; }
 	constexpr double kFineFloor = 70;   // and for Fine, no step under this: one good step can't carry a sloppy one
@@ -57,7 +60,7 @@ namespace hq::rules
 	// the characters a book is priced and read by: its effort, as writing (Craft)
 	double EffortChars(std::string_view visibleText, const Effort& e);
 	inline constexpr double kTitleRep = 25;   // the most reputation one title can bring: write new books, not 100 copies of one
-	inline const char* CraftName(double c) { return c >= .8 ? "Fine" : c >= .5 ? "Fair" : c >= .2 ? "Thin" : "Gibberish"; }
+	inline const char* CraftName(double c) { return c >= .8 ? N_("Fine") : c >= .5 ? N_("Fair") : c >= .2 ? N_("Thin") : N_("Gibberish"); }
 	// reputation a reader brings, by the book's effort and the copy's grade: about 2 for a solid 2,500-character story
 	inline double Renown(double effortChars, Grade g)
 	{
@@ -81,11 +84,11 @@ namespace hq::rules
 	inline Needs NeedsFor(int /*pages*/, int n) { return { n, n, n, n, n }; }
 	struct Item { const char* key; const char* name; int value; std::uint32_t formID; };
 	inline constexpr std::array<Item, 5> kItems{ {
-		{ "paper", "Roll of Paper", 4, 0x033761 },
-		{ "ink", "Inkwell", 1, 0x04C3C6 },
-		{ "charcoal", "Charcoal", 2, 0x033760 },
-		{ "strips", "Leather Strips", 3, 0x0800E4 },
-		{ "leather", "Leather", 10, 0x0DB5D2 },   // also the hides the covers are cut from in binding
+		{ "paper", N_("Roll of Paper"), 4, 0x033761 },
+		{ "ink", N_("Inkwell"), 1, 0x04C3C6 },
+		{ "charcoal", N_("Charcoal"), 2, 0x033760 },
+		{ "strips", N_("Leather Strips"), 3, 0x0800E4 },
+		{ "leather", N_("Leather"), 10, 0x0DB5D2 },   // also the hides the covers are cut from in binding
 	} };
 
 	// selling k copies one at a time, as the preview's sell(): merchants pay half, first sale of a title +5 rep, later +1

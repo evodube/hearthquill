@@ -365,7 +365,7 @@ namespace hq::overlay
 				const auto p = (dir / f).string();
 				std::error_code ec;
 				if (!std::filesystem::exists(dir / f, ec)) { logger::warn("font missing: {}", p); return nullptr; }
-				static const ImWchar ranges[] = { 0x0020, 0x00FF, 0x2010, 0x2027, 0x2212, 0x2212, 0 };
+				static const ImWchar ranges[] = { 0x0020, 0x024F, 0x2010, 0x2027, 0x2190, 0x2193, 0x2212, 0x2212, 0 };   // Latin (Western and Central European), punctuation, arrows
 				return io.Fonts->AddFontFromFileTTF(p.c_str(), px, nullptr, ranges);
 			};
 			g_fonts.ui = load(L"BarlowCondensed-Medium.ttf", 19);

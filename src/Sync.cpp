@@ -280,12 +280,14 @@ namespace hq::sync
 				logger::info("readers: +{:.1f} Speech XP", speech);
 			}
 		for (auto& [title, t] : told) {
-			const std::string msg = (t.second.empty() ? std::string("Word spreads") : "Word spreads in " + t.second) + ": " + std::to_string(t.first) +
-				(t.first == 1 ? " reader" : " readers") + " took home \"" + title + "\"";
+			const std::string msg = t.second.empty()
+				? (t.first == 1 ? F("Word spreads: 1 reader took home \"%s\"", title.c_str()) : F("Word spreads: %d readers took home \"%s\"", t.first, title.c_str()))
+				: (t.first == 1 ? F("Word spreads in %s: 1 reader took home \"%s\"", t.second.c_str(), title.c_str())
+				                : F("Word spreads in %s: %d readers took home \"%s\"", t.second.c_str(), t.first, title.c_str()));
 			RE::SendHUDMessage::ShowHUDMessage(msg.c_str());
 			logger::info("{} (+{:.1f} reputation)", msg, gained);
 		}
-		if (rules::LevelOf(st.xp) > before) RE::SendHUDMessage::ShowHUDMessage(("You're now a " + std::string(rules::kLevelName[rules::LevelOf(st.xp)]) + ": your books are worth more, and your booksellers trade on better terms").c_str());
+		if (rules::LevelOf(st.xp) > before) RE::SendHUDMessage::ShowHUDMessage(F("You're now a %s: your books are worth more, and your booksellers trade on better terms", T(rules::kLevelName[rules::LevelOf(st.xp)])).c_str());
 	}
 
 	void InstallSales()

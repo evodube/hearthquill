@@ -158,7 +158,7 @@ namespace hq::pool
 		for (const auto g : { rules::Grade::Good, rules::Grade::Fine, rules::Grade::Smudged }) {
 			auto* form = GradeForm(i, g);
 			if (!form) continue;
-			const std::string name = g == rules::Grade::Good ? b.title : b.title + " (" + rules::GradeName(g) + ")";
+			const std::string name = g == rules::Grade::Good ? b.title : F("%s (%s)", b.title.c_str(), T(rules::GradeName(g)));
 			form->fullName = name.c_str();
 			form->SetModel(CoverModel(b.cover, b.dye));
 			if (auto* art = ArtFor(b.cover, b.dye)) form->inventoryModel = art;

@@ -368,13 +368,13 @@ namespace hq::editor
 		const bool  onB = typeSet ? typeB : (cur.k > 0 && cur.k <= static_cast<int>(cp.ch.size()) && cp.ch[cur.k - 1].b);
 		const bool  onI = typeSet ? typeI : (cur.k > 0 && cur.k <= static_cast<int>(cp.ch.size()) && cp.ch[cur.k - 1].i);
 		if (!src) {
-			if (tool("Heading", cp.h)) ToggleBlock(true);
-			if (tool("Centre", cp.c)) ToggleBlock(false);
-			if (tool("Bold", onB)) ToggleInline(true);
-			if (tool("Italic", onI)) ToggleInline(false);
-			if (tool("Page break", false)) PageBreak();
+			if (tool(T("Heading"), cp.h)) ToggleBlock(true);
+			if (tool(T("Centre"), cp.c)) ToggleBlock(false);
+			if (tool(T("Bold"), onB)) ToggleInline(true);
+			if (tool(T("Italic"), onI)) ToggleInline(false);
+			if (tool(T("Page break"), false)) PageBreak();
 		}
-		if (tool("Show tags", src)) {
+		if (tool(T("Show tags"), src)) {
 			if (!src) { srcText = text; src = true; }
 			else { Push(); doc = Parse(srcText); cur = anc = {}; Changed(); src = false; }
 		}
@@ -548,7 +548,7 @@ namespace hq::editor
 			const Para& P = doc[ln.p];
 			if (P.pb) {   // a dashed rule with "Page break" in the middle
 				const float my = lo.y + ln.h / 2, mid = o.x + W / 2;
-				const char* t = "Page break";
+				const char* t = T("Page break");
 				const float tw = f.ui ? f.ui->CalcTextSizeA(14, FLT_MAX, 0, t).x : 70;
 				for (float x = o.x + kPadX; x < mid - tw / 2 - 10; x += 8) dl->AddLine({ x, my }, { std::min(x + 4, mid - tw / 2 - 10), my }, IM_COL32(0xa9, 0x8a, 0x5c, 255));
 				for (float x = mid + tw / 2 + 10; x < o.x + W - kPadX; x += 8) dl->AddLine({ x, my }, { std::min(x + 4, o.x + W - kPadX), my }, IM_COL32(0xa9, 0x8a, 0x5c, 255));

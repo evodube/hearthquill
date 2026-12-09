@@ -127,9 +127,9 @@ namespace hq::reader
 		{   // centred under the spread
 			const int  last0 = std::min(n, v.i + 2);
 			char       lab[48];
-			if (last0 > v.i + 1) std::snprintf(lab, sizeof lab, "Pages %d-%d of %d", v.i + 1, last0, n); else std::snprintf(lab, sizeof lab, "Page %d of %d", v.i + 1, n);
+			if (last0 > v.i + 1) std::snprintf(lab, sizeof lab, T("Pages %d-%d of %d"), v.i + 1, last0, n); else std::snprintf(lab, sizeof lab, T("Page %d of %d"), v.i + 1, n);
 			const auto& st = ImGui::GetStyle();
-			const float pagerW = fh * 2 + ImGui::CalcTextSize(lab).x + st.ItemSpacing.x * 2 + 36 + ImGui::CalcTextSize("Page").x + st.ItemSpacing.x + 56;
+			const float pagerW = fh * 2 + ImGui::CalcTextSize(lab).x + st.ItemSpacing.x * 2 + 36 + ImGui::CalcTextSize(T("Page")).x + st.ItemSpacing.x + 56;
 			ImGui::SetCursorScreenPos({ o.x + pw - pagerW / 2, o.y + kPageH * sc + 16 });
 		}
 		ImGui::BeginDisabled(v.i <= 0 || v.to >= 0);
@@ -138,15 +138,15 @@ namespace hq::reader
 		ImGui::SameLine();
 		const int last = std::min(n, v.i + 2);
 		ImGui::AlignTextToFramePadding();
-		if (last > v.i + 1) ImGui::TextDisabled("Pages %d-%d of %d", v.i + 1, last, n);
-		else ImGui::TextDisabled("Page %d of %d", v.i + 1, n);
+		if (last > v.i + 1) ImGui::TextDisabled(T("Pages %d-%d of %d"), v.i + 1, last, n);
+		else ImGui::TextDisabled(T("Page %d of %d"), v.i + 1, n);
 		ImGui::SameLine();
 		ImGui::BeginDisabled(v.i + 2 >= n || v.to >= 0);
 		if (ImGui::Button(">", { fh, fh })) turn(1);
 		ImGui::EndDisabled();
 		ImGui::SameLine(0, 36);
 		ImGui::AlignTextToFramePadding();
-		ImGui::TextDisabled("Page");
+		ImGui::TextDisabled("%s", T("Page"));
 		ImGui::SameLine();
 		ImGui::SetNextItemWidth(56);
 		if (ImGui::InputText("##jump", v.jump, n > 99 ? 4 : 3, ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue)) {

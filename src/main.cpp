@@ -50,6 +50,7 @@ namespace
 	{
 		switch (m->type) {
 		case SKSE::MessagingInterface::kDataLoaded:
+			hq::tr::Load();            // the game language's translation, if any
 			hq::rules::LoadWords();   // the dictionaries a book's craft is judged by (before any book is priced)
 			if (!hq::pool::Init()) return;
 			hq::booktext::Install();

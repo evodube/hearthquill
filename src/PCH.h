@@ -32,3 +32,4 @@
 
 namespace logger = SKSE::log;
 using namespace std::literals;
+#include "Tr.h"   // T() / F(): every text a player reads
