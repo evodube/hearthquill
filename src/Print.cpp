@@ -236,6 +236,8 @@ namespace hq::print
 					const bool inked = k >= .8f, some = k >= .05f;
 					const int  lr = inked ? 14 : some ? 92 : 172, lg = inked ? 12 : some ? 86 : 164, lb = inked ? 10 : some ? 78 : 150;
 					cv.Glyph(ch, gx, gy, gw, gh, false, true, lr, lg, lb, 1);
+					// heavy (short of a blot): the ink stands wet on it, a glint - enough, stop rolling here
+					if (k > 2.f && k <= 2.6f) cv.Glyph(ch, gx - .5f * S, gy + .5f * S, gw * .9f, gh * .9f, false, true, 120, 128, 140, .45f);
 					if (k > 2.6f) cv.Glyph(ch, gx - .6f * S, gy - .6f * S, gw * 1.06f, gh * 1.06f, false, true, 6, 4, 3, .9f);   // over-inked: it spreads
 				}
 			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
@@ -353,16 +355,16 @@ namespace hq::print
 			}
 			drumA += (mx * dvX + mz * dvZ) / RR;
 		}
-		struct InkScore { double even; int heavy; double score; };
+		struct InkScore { double even; int heavy; double score; int wet; };
 		InkScore ScoreInk()
 		{
 			int n = 0, g = 0, b = 0, h = 0;
 			for (int r = 0; r < ROWS; ++r) for (int c = 0; c < COLS; ++c) {
 				if (!InCell(c, r)) continue;
 				++n; const float v = cov[r * COLS + c];
-				if (v > 2.6f) ++b; else if (v >= .8f) { ++g; if (v > 1.7f) ++h; }   // (heavy, short of a blot: half marks)
+				if (v > 2.6f) ++b; else if (v >= .8f) { ++g; if (v > 2.f) ++h; }   // (heavy, short of a blot: three-quarter marks)
 			}
-			return { (double)g / n, b, 100.0 * (g - .5 * h) / n - b * 3 };
+			return { (double)g / n, b, 100.0 * (g - .25 * h) / n - b * 3, h };
 		}
 		void InkStart()
 		{
@@ -390,7 +392,7 @@ namespace hq::print
 		void InkFrame(double dt, bool down, bool pressed, bool released)
 		{
 			const auto s = ScoreInk();
-			char b[96]; std::snprintf(b, sizeof b, "Even coverage %d%%%s", (int)std::round(s.even * 100), s.heavy ? (" \xC2\xB7 " + std::to_string(s.heavy) + " over-inked").c_str() : "");
+			char b[96]; std::snprintf(b, sizeof b, "Even coverage %d%%%s", (int)std::round(s.even * 100), (s.heavy ? " \xC2\xB7 " + std::to_string(s.heavy) + " over-inked" : s.wet ? " \xC2\xB7 " + std::to_string(s.wet) + " heavy (wet)" : std::string()).c_str());
 			Label(b, s.heavy ? 2 : 0);
 			Meter((float)s.even, .85f, 1.f);
 			double hx, hz;
@@ -1078,7 +1080,7 @@ namespace hq::print
 		{
 			double avg = 0; for (double s : g_scores) avg += s; avg /= 4;
 			// smudged is the ink's fault: badly inked type smudges the copies whatever the rest averages
-			auto grade = g_scores.size() > 0 && g_scores[0] < 40 ? rules::Grade::Smudged : rules::GradeOf(avg);
+			auto grade = g_scores.size() > 0 && g_scores[0] < 25 ? rules::Grade::Smudged : rules::GradeOf(avg);
 			if (grade == rules::Grade::Fine)
 				for (double sc : g_scores) if (sc < rules::kFineFloor) { grade = rules::Grade::Good; break; }
 			auto& st = GetState();
@@ -1093,7 +1095,7 @@ namespace hq::print
 				const double    effChars = g_book < (int)st.lib.size() ? st.lib[g_book].effChars : 0.0;
 				const long long value = rules::BookValue(static_cast<std::size_t>(effChars), rules::LevelOf(j.value("xp", 0)), grade);
 				char hint[384];
-				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 85+ with no step under 70, Smudged is under 50 (or Ink under 40). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
+				std::snprintf(hint, sizeof hint, "Ink %d \xC2\xB7 Paper %d \xC2\xB7 Press %d \xC2\xB7 Binding %d \xE2\x86\x92 average %d. Fine is 85+ with no step under 70, Smudged is under 50 (or Ink under 25). Each copy is worth %lldg: they're in your pack, for any merchant who buys books.",
 					(int)std::round(g_scores[0]), (int)std::round(g_scores[1]), (int)std::round(g_scores[2]), (int)std::round(g_scores[3]), (int)std::round(avg), value);
 				result = gname + ": " + std::to_string(g_copies) + (g_copies > 1 ? " copies" : " copy") + " of \"" + b.value("title", "") + "\"\n" + hint;
 				sync::FromPage(j.dump());
@@ -1594,7 +1596,7 @@ namespace hq::print
 			}
 			y += F->g15->FontSize + S(10) + S(12);
 			RichC(dl, F->g16, W * .5f, y, Alpha(IM_COL32(235, 229, 214, 204), a), Alpha(IM_COL32(255, 255, 255, 255), a),
-				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 85 Fine (no step under 70) \xC2\xB7 under 50 (or Ink under 40) Smudged", false);
+				"Average <b>" + std::to_string((int)std::round(h.resAvg)) + "</b> \xC2\xB7 85 Fine (no step under 70) \xC2\xB7 under 50 (or Ink under 25) Smudged", false);
 			y += F->g16->FontSize * 1.45f + S(14);
 			{
 				const char* names[4] = { "Inked", "Paper laid", "Pressed", "Bound" };
