@@ -229,7 +229,7 @@ namespace hq::sync
 		const int   before = rules::LevelOf(page.value("xp", 0));
 		json keep = json::array();
 		const std::size_t had = page["readers"].size();
-		double gained = 0;
+		double gained = 0, speech = 0;
 		std::map<std::string, std::pair<int, std::string>> told;   // title -> copies read, where
 		for (auto& r : page["readers"]) {
 			if (now - r.value("day", now) < 1.0f) { keep.push_back(r); continue; }
@@ -253,7 +253,10 @@ namespace hq::sync
 			page["everRead"][b.title] = firstRead + n;
 			// a title brings at most kTitleRep in all: once everyone who'd read it has, more copies are just sales
 			const double had = page["titleRep"].is_object() ? page["titleRep"].value(b.title, 0.0) : 0.0;
+			const double full = rep;
 			rep = std::clamp(rules::kTitleRep - had, 0.0, rep);
+			// Speech XP for each copy read, while the title still has readers to win over (none once it's at its cap)
+			if (full > 0) speech += n * rules::ReadSpeechXp(before, g) * (rep / full);
 			page["titleRep"][b.title] = had + rep;
 			gained += rep;
 			auto& t = told[b.title]; t.first += n; if (t.second.empty()) t.second = r.value("where", "");
@@ -267,6 +270,11 @@ namespace hq::sync
 		st.page = page.dump();
 		st.Parse();
 		if (rules::LevelOf(st.xp) != before) pool::ApplyAll();
+		if (speech > 0)
+			if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+				pc->AddSkillExperience(RE::ActorValue::kSpeech, static_cast<float>(speech));
+				logger::info("readers: +{:.1f} Speech XP", speech);
+			}
 		for (auto& [title, t] : told) {
 			const std::string msg = (t.second.empty() ? std::string("Word spreads") : "Word spreads in " + t.second) + ": " + std::to_string(t.first) +
 				(t.first == 1 ? " reader" : " readers") + " took home \"" + title + "\"";
