@@ -2,6 +2,7 @@
 // (src/Overlay.cpp there), which has been through players' setups: the input dispatch hook, keys read back from Windows so
 // none stick, the game paused and its controls off while the menu is open.
 #include "Overlay.h"
+#include "Hub.h"
 #include "Sync.h"
 
 #include "Book.h"
@@ -36,6 +37,7 @@ namespace hq::overlay
 		std::atomic<bool>          g_open{ false }, g_wantOpen{ false }, g_resetKeys{ false };
 		std::atomic<bool>          g_lab{ false };   // the print run's scene is up: its view under the interface
 		std::atomic<std::uint32_t> g_menuKey{ 0x40 };
+		std::atomic<bool>          g_menuKeyOn{ true };  // false while Hearthhub's launcher has the menu key (it only closes the menu then)
 		std::atomic<bool>          g_binding{ false };   // Settings' "Change": the next key pressed is the menu key
 		std::atomic<ULONGLONG>     g_bindAt{ 0 };        // (a key not pressed within 10 s cancels it)
 		std::mutex                 g_tabMtx;
@@ -160,7 +162,7 @@ namespace hq::overlay
 						if (now - s_last < 250) continue;
 						s_last = now;
 						if (g_open || g_wantOpen) Close();
-						else if (!GameMenuBlocks()) Open("desk");
+						else if (g_menuKeyOn && !GameMenuBlocks()) Open("desk");
 						continue;
 					}
 					if (!g_open) continue;
@@ -560,6 +562,21 @@ namespace hq::overlay
 	}
 	void Close() { g_wantOpen = false; }
 	bool IsOpen() { return g_open || g_wantOpen; }
+	bool LauncherOpen()
+	{
+		if (g_open || g_wantOpen) return true;
+		if (g_lab || GameMenuBlocks()) {
+			logger::info("Hearthhub: the menu can't open now (the print run is up, or a game menu / conversation is)");
+			return false;
+		}
+		Open("desk");
+		return true;
+	}
+	void SetMenuKeyEnabled(bool on)
+	{
+		if (g_menuKeyOn.exchange(on) != on) logger::info("menu key {}", on ? "opens the menu again" : "handed to Hearthhub (it only closes the menu now)");
+	}
+	bool MenuKeyEnabled() { return g_menuKeyOn; }
 	void SetMenuKey(std::uint32_t dik) { g_menuKey = dik; }
 	std::uint32_t GetMenuKey() { return g_menuKey; }
 	void StartBind() { g_bindAt = ::GetTickCount64(); g_binding = true; }
@@ -575,6 +592,7 @@ namespace hq::overlay
 		const auto ini = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();
 		WritePrivateProfileStringA("General", "iMenuKey", std::to_string(dik).c_str(), ini.c_str());
 		logger::info("menu key now {} (scan code {:#x})", KeyName(dik), dik);
+		hub::KeyChanged();
 	}
 
 	// a DirectInput scan code's name, as the key reads

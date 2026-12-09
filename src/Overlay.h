@@ -10,6 +10,9 @@ namespace hq::overlay
 	void Open(std::string_view tab);   // any thread
 	void Close();                      // any thread
 	bool IsOpen();
+	bool LauncherOpen();                      // Hearthhub: open on the desk as the menu key does; false when it can't now
+	void SetMenuKeyEnabled(bool on);          // false while Hearthhub's launcher has the menu key (it then only closes)
+	bool MenuKeyEnabled();
 	void SetMenuKey(std::uint32_t dik);
 	std::uint32_t GetMenuKey();
 	void SaveMenuKey(std::uint32_t dik);      // sets it and writes Hearthquill.ini [General] iMenuKey

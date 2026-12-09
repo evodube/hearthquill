@@ -27,7 +27,8 @@ the same numbers: the in-game menu is that page, `src/Rules.cpp` is a line-for-l
 - `BookText` detours `BookMenu::OpenMenu_Impl` (IDs 50122 / 51053) so pool books open with the player's text.
 - `Serialization` keeps drafts, library, printed stock, sales and reputation in the co-save.
 - `Overlay` + `Menu`: the menu, drawn natively with ImGui over the game (no other mod needed), as Hearthsworn's classic
-  ledger is. F6 (`Hearthquill.ini` iMenuKey) opens and closes it. It is the
+  ledger is. F6 (`Hearthquill.ini` iMenuKey) opens and closes it (with [Hearthhub](https://github.com/evodube/hearthhub)
+  installed, its launcher opens it instead and F6 only closes it, until Hearthquill is unticked there: `Hub`). It is the
   preview's menu: same tabs, wording, palette and fonts, and each action is the preview's function ported onto the same
   state object.
 - `Book`: the preview's tokenize / paginate / page layout on the same page box and font (`tests/pages_test.py`).
