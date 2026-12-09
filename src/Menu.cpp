@@ -126,19 +126,31 @@ namespace hq::menu
 		double SaleFactorOf(const std::string& title) { return SaleFactor(S["sold"].value(title, 0), Level()); }
 
 		constexpr std::size_t kMaxTitle = 25;
-		bool InputStr(const char* id, std::string& s, ImGuiInputTextFlags fl = 0, ImVec2 size = { 0, 0 }, bool multi = false)
+		// a text box on a std::string; maxChars > 0 holds it to that many characters (letters, not bytes) as it's typed or
+		// pasted into - in the box itself, which keeps its own copy while it's being edited
+		struct InputCtx { std::string* s; std::size_t maxChars; };
+		bool InputStr(const char* id, std::string& s, ImGuiInputTextFlags fl = 0, ImVec2 size = { 0, 0 }, bool multi = false, std::size_t maxChars = 0)
 		{
 			auto cb = [](ImGuiInputTextCallbackData* d) -> int {
+				auto* c = static_cast<InputCtx*>(d->UserData);
 				if (d->EventFlag == ImGuiInputTextFlags_CallbackResize) {
-					auto* str = static_cast<std::string*>(d->UserData);
-					str->resize(static_cast<std::size_t>(d->BufTextLen));
-					d->Buf = str->data();
+					c->s->resize(static_cast<std::size_t>(d->BufTextLen));
+					d->Buf = c->s->data();
+				} else if (d->EventFlag == ImGuiInputTextFlags_CallbackEdit && c->maxChars) {
+					int i = 0; std::size_t n = 0;
+					while (i < d->BufTextLen && n < c->maxChars) {
+						const unsigned char b = static_cast<unsigned char>(d->Buf[i]);
+						i += b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+						++n;
+					}
+					if (i < d->BufTextLen) d->DeleteChars(i, d->BufTextLen - i);
 				}
 				return 0;
 			};
-			fl |= ImGuiInputTextFlags_CallbackResize;
-			return multi ? ImGui::InputTextMultiline(id, s.data(), s.capacity() + 1, size, fl, cb, &s)
-			             : ImGui::InputText(id, s.data(), s.capacity() + 1, fl, cb, &s);
+			InputCtx ctx{ &s, maxChars };
+			fl |= ImGuiInputTextFlags_CallbackResize | (maxChars ? ImGuiInputTextFlags_CallbackEdit : 0);
+			return multi ? ImGui::InputTextMultiline(id, s.data(), s.capacity() + 1, size, fl, cb, &ctx)
+			             : ImGui::InputText(id, s.data(), s.capacity() + 1, fl, cb, &ctx);
 		}
 
 		bool Btn(const char* label, bool primary = false, bool enabled = true, ImVec2 size = { 0, 0 })
@@ -254,12 +266,7 @@ namespace hq::menu
 			// the title and author, and the meter at the right: characters of the 40,000 a book can hold, and words
 			ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "Title"); ImGui::SameLine();
 			ImGui::SetNextItemWidth(380);
-			if (InputStr("##title", title)) {   // titles are at most 25 characters (counted as letters, not bytes)
-				std::size_t i = 0, n = 0;
-				while (i < title.size() && n < kMaxTitle) { i += (static_cast<unsigned char>(title[i]) & 0xC0) == 0xC0 ? ((static_cast<unsigned char>(title[i]) & 0xF0) == 0xF0 ? 4 : (static_cast<unsigned char>(title[i]) & 0xE0) == 0xE0 ? 3 : 2) : 1; ++n; }
-				title.resize(std::min(i, title.size()));
-				S["title"] = title;
-			}
+			if (InputStr("##title", title, 0, { 0, 0 }, false, kMaxTitle)) S["title"] = title;   // (at most 25 characters)
 			ImGui::SameLine(0, 28);
 			ImGui::AlignTextToFramePadding(); ImGui::TextColored(DIM, "Author"); ImGui::SameLine();
 			ImGui::SetNextItemWidth(260); if (InputStr("##author", author)) S["author"] = author;
