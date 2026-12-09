@@ -1,0 +1,35 @@
+
+  1>Checking Build System
+  CommonLibSSE.vcxproj -> D:\a\hearthquill\hearthquill\build\extern\CommonLibSSE-NG\Release\CommonLibSSE.lib
+  Building Custom Rule D:/a/hearthquill/hearthquill/CMakeLists.txt
+  cmake_pch.cxx
+  main.cpp
+  Tr.cpp
+  SmfPage.cpp
+  WebMenu.cpp
+  GameCursor.cpp
+  Hub.cpp
+  Rules.cpp
+  State.cpp
+  BookPool.cpp
+  BookText.cpp
+  Serialization.cpp
+  Sync.cpp
+  Game.cpp
+  PressRig.cpp
+  Overlay.cpp
+  Menu.cpp
+  Book.cpp
+  Editor.cpp
+  Reader.cpp
+  Print.cpp
+  Generating Code...
+  Compiling...
+  Audio.cpp
+  Scene.cpp
+  Render3D.cpp
+  __HearthquillPlugin.cpp
+  Generating Code...
+     Creating library D:/a/hearthquill/hearthquill/build/Release/Hearthquill.lib and object D:/a/hearthquill/hearthquill/build/Release/Hearthquill.exp
+  Hearthquill.vcxproj -> D:\a\hearthquill\hearthquill\build\Release\Hearthquill.dll
+  Building Custom Rule D:/a/hearthquill/hearthquill/CMakeLists.txt
