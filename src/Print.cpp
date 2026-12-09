@@ -221,7 +221,7 @@ namespace hq::print
 			for (int r = 0; r < ROWS; ++r)
 				for (int c = 0; c < COLS; ++c) {
 					if (!InCell(c, r)) continue;
-					const float k = clean ? 0 : cov[r * COLS + c], v = std::min(1.f, k);
+					const float k = clean ? 0 : cov[r * COLS + c];
 					const float x0 = c * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
 					const float gx = x0 + w * .14f, gy = y0 + h * .1f, gw = w * .72f, gh = h * .8f;
 					const char  ch = glyph[r * COLS + c];
@@ -232,8 +232,10 @@ namespace hq::print
 					// sees the texture upside down: flipped in v as well, it stands upright)
 					cv.Glyph(ch, gx + 1.5f * S, gy - 1.5f * S, gw, gh, false, true, 30, 27, 24, .8f);
 					cv.Glyph(ch, gx - .8f * S, gy + .8f * S, gw, gh, false, true, 214, 206, 192, .7f);
-					cv.Glyph(ch, gx, gy, gw, gh, false, true,
-						(int)std::round(168 - 156 * v), (int)std::round(160 - 150 * v), (int)std::round(148 - 138 * v), 1);
+					// three plain shades, by what the ink score counts (ScoreInk): none, some (not enough yet), inked
+					const bool inked = k >= .8f, some = k >= .05f;
+					const int  lr = inked ? 14 : some ? 92 : 172, lg = inked ? 12 : some ? 86 : 164, lb = inked ? 10 : some ? 78 : 150;
+					cv.Glyph(ch, gx, gy, gw, gh, false, true, lr, lg, lb, 1);
 					if (k > 2.6f) cv.Glyph(ch, gx - .6f * S, gy - .6f * S, gw * 1.06f, gh * 1.06f, false, true, 6, 4, 3, .9f);   // over-inked: it spreads
 				}
 			if (auto* srv = Render3D::MakeTexture(W, H, cv.px)) {
