@@ -10,6 +10,7 @@
 #include "Rules.h"
 #include "lab/Scene.h"
 #include "State.h"
+#include "TypeFace.h"
 #include "Sync.h"
 
 #define IMGUI_DEFINE_MATH_OPERATORS
@@ -112,7 +113,7 @@ namespace hq::print
 		constexpr double TYPEH = .5;   // (the blocks' height in art/build.py)
 		float cov[COLS * ROWS]{};
 		int   lens[ROWS];
-		char  glyph[COLS * ROWS]{};
+		char32_t glyph[COLS * ROWS]{};   // (any letter: A-Z in the press's own capitals, others from a font - see TypeFace)
 		bool  InCell(int c, int r) { return c < lens[r]; }
 		ID3D11ShaderResourceView* g_formeTex = nullptr;
 		ID3D11ShaderResourceView* g_printTex = nullptr;
@@ -133,27 +134,45 @@ namespace hq::print
 			// random letters, weighted toward the common ones so a line looks like words
 			static const char* kLetters = "EEEEEEETTTTTAAAAOOOOIIIINNNNSSSHHHRRRDDLLCCUMMWFGYPBVK";
 			std::mt19937 rng{ std::random_device{}() };
-			for (char& g : glyph) g = kLetters[rng() % std::strlen(kLetters)];
+			for (char32_t& g : glyph) g = static_cast<char32_t>(kLetters[rng() % std::strlen(kLetters)]);
 		}
 
 		// the book set in type: its title and text as words of capitals (the type has no others: marks and figures are
 		// left out), laid line by line into the forme's lines, word-wrapped; each sheet sets the next stretch of it (the
-		// book's pages as they'd come off the press), round to the start when it runs out
-		std::vector<std::string> g_words;
+		// book's pages as they'd come off the press), round to the start when it runs out. Letters past A-Z are set too
+		// (accented, Cyrillic, Greek, Chinese, Japanese, Korean: TypeFace draws them), and Chinese, Japanese and Korean
+		// letters stand each as a word of its own, with no space after (their lines break between any two)
+		struct Word { std::u32string s; bool join = false; };
+		std::vector<Word> g_words;
+		char32_t NextCp(const std::string& s, std::size_t& i)
+		{
+			const auto u = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
+			const unsigned char c = u(i);
+			if (c < 0x80) { ++i; return c; }
+			int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+			if (!n || i + n >= s.size()) { ++i; return 0xFFFD; }
+			char32_t cp = c & (0x3F >> n);
+			for (int k = 1; k <= n; ++k) { if (i + k >= s.size() || (u(i + k) & 0xC0) != 0x80) { i += k; return 0xFFFD; } cp = (cp << 6) | (u(i + k) & 0x3F); }
+			i += n + 1;
+			return cp;
+		}
 		void ReadWords(const std::string& title, const std::string& text)
 		{
 			g_words.clear();
 			auto add = [](const std::string& src) {
-				std::string w; bool tag = false, ent = false;
-				auto flush = [&] { if (!w.empty()) { g_words.push_back(w); w.clear(); } };
-				for (char ch : src) {
+				std::u32string w; bool tag = false, ent = false;
+				auto flush = [&] { if (!w.empty()) { g_words.push_back({ w }); w.clear(); } };
+				for (std::size_t i = 0; i < src.size();) {
+					const char32_t ch = NextCp(src, i);
 					if (ch == '<') { tag = true; flush(); continue; }   // (markup in the text: skipped)
 					if (tag) { if (ch == '>') tag = false; continue; }
 					if (ent) { if (ch == ';' || ch == ' ') ent = false; continue; }   // (&amp; and the like: skipped)
 					if (ch == '&') { ent = true; flush(); continue; }
-					if (ch >= 'a' && ch <= 'z') w += (char)(ch - 32);
+					if (ch >= 'a' && ch <= 'z') w += (char32_t)(ch - 32);
 					else if (ch >= 'A' && ch <= 'Z') w += ch;
-					else if (ch == '\'' ) continue;                     // (don't -> DONT)
+					else if (ch == '\'' || ch == 0x2019) continue;   // (don't -> DONT)
+					else if (typeface::IsCJK(ch)) { flush(); g_words.push_back({ std::u32string(1, ch), true }); }
+					else if (ch >= 0xC0 && ch != 0xFFFD && typeface::IsLetter(ch)) w += typeface::Upper(ch);
 					else flush();
 				}
 				flush();
@@ -170,12 +189,17 @@ namespace hq::print
 					while (c < lens[r]) {
 						if (wi >= g_words.size()) { wi = 0; ci = 0; }
 						const auto& w = g_words[wi];
-						const int left = (int)(w.size() - ci), room = lens[r] - c;
-						if (left > room && ci == 0 && (int)w.size() <= lens[r] && c > 0) break;   // to the next line
+						const int left = (int)(w.s.size() - ci), room = lens[r] - c;
+						if (left > room && ci == 0 && (int)w.s.size() <= lens[r] && c > 0) break;   // to the next line
 						const int n = std::min(left, room);
-						for (int k = 0; k < n; ++k, ++c) if (sh == sheet) glyph[r * COLS + c] = w[ci + k];
+						for (int k = 0; k < n; ++k, ++c) if (sh == sheet) glyph[r * COLS + c] = w.s[ci + k];
 						ci += n;
-						if (ci >= w.size()) { ++wi; ci = 0; if (c < lens[r]) { if (sh == sheet) glyph[r * COLS + c] = ' '; ++c; } }
+						if (ci >= w.s.size()) {
+							++wi; ci = 0;
+							// a space after a word, not after a Chinese, Japanese or Korean letter followed by another
+							const bool join = w.join && wi < g_words.size() && g_words[wi].join;
+							if (!join && c < lens[r]) { if (sh == sheet) glyph[r * COLS + c] = ' '; ++c; }
+						}
 					}
 					if (sh == sheet) for (; c < COLS; ++c) glyph[r * COLS + c] = ' ';
 				}
@@ -199,8 +223,9 @@ namespace hq::print
 					}
 			}
 			// a letter in the box x0,y0 w,h; flipU / flipV mirror it in the texture
-			void Glyph(char ch, float x0, float y0, float w, float h, bool flipU, bool flipV, int r, int g, int b, float a)
+			void Glyph(char32_t ch, float x0, float y0, float w, float h, bool flipU, bool flipV, int r, int g, int b, float a)
 			{
+				if (ch > 'Z' || (ch < 'A' && ch > ' ')) { FontGlyph(ch, x0, y0, w, h, flipU, flipV, r, g, b, a); return; }
 				if (ch < 'A' || ch > 'Z') return;
 				const float dw = w / 5, dh = h / 7;
 				for (int j = 0; j < 7; ++j)
@@ -209,6 +234,28 @@ namespace hq::print
 							const int ii = flipU ? 4 - i : i, jj = flipV ? 6 - j : j;
 							Rect(x0 + ii * dw, y0 + jj * dh, std::ceil(dw), std::ceil(dh), r, g, b, a);
 						}
+			}
+			// a letter past A-Z, from a font (TypeFace): fitted in the box keeping its shape, each pixel by its coverage
+			void FontGlyph(char32_t ch, float x0, float y0, float w, float h, bool flipU, bool flipV, int r, int g, int b, float a)
+			{
+				const auto* bm = typeface::Get(ch);
+				if (!bm) return;
+				const bool  wide = typeface::IsCJK(ch);
+				const float bx = wide ? x0 - w * .12f : x0, bw = wide ? w * 1.24f : w;   // (a square letter: the sort's full width)
+				const float sc = std::min(bw / bm->w, h / bm->h), dw = bm->w * sc, dh = bm->h * sc;
+				const float ox = bx + (bw - dw) / 2, oy = y0 + (h - dh) / 2;
+				for (int y = std::max(0, (int)oy); y < std::min(H, (int)std::ceil(oy + dh)); ++y)
+					for (int x = std::max(0, (int)ox); x < std::min(W, (int)std::ceil(ox + dw)); ++x) {
+						float u = (x + .5f - ox) / dw, v = (y + .5f - oy) / dh;
+						if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+						if (flipU) u = 1 - u;
+						if (flipV) v = 1 - v;
+						const int   sx = std::min(bm->w - 1, (int)(u * bm->w)), sy = std::min(bm->h - 1, (int)(v * bm->h));
+						const float k = a * bm->a[sy * bm->w + sx] / 255.f;
+						if (k <= 0) continue;
+						auto* p = &px[(y * W + x) * 4];
+						p[0] = (std::uint8_t)(p[0] * (1 - k) + r * k); p[1] = (std::uint8_t)(p[1] * (1 - k) + g * k); p[2] = (std::uint8_t)(p[2] * (1 - k) + b * k); p[3] = 255;
+					}
 			}
 		};
 
@@ -225,7 +272,7 @@ namespace hq::print
 					const float k = clean ? 0 : cov[r * COLS + c];
 					const float x0 = c * cw + 3 * S, y0 = (ROWS - 1 - r) * rh + 7 * S, w = cw - 6 * S, h = rh - 14 * S;
 					const float gx = x0 + w * .14f, gy = y0 + h * .1f, gw = w * .72f, gh = h * .8f;
-					const char  ch = glyph[r * COLS + c];
+					const char32_t ch = glyph[r * COLS + c];
 					// the sort's shoulder, dull and below the face: the roller never touches it
 					cv.Rect(x0, y0, w, h, 88, 84, 78, 1);
 					// the letter stands up from it: lit on one side, its shadow on the other (as the camera sees it, light

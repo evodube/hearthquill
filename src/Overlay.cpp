@@ -364,23 +364,76 @@ namespace hq::overlay
 			c[ImGuiCol_TableBorderStrong] = Hex(0xece2ce, .28f);
 		}
 
+		// letters our fonts don't have - a translation's (Chinese, Japanese, Korean, Cyrillic, Greek...): merged in from a font
+		// on the player's Windows, only the ones the translation uses (Chinese, Japanese and Korean whole common sets
+		// for the menu's own font, so the fallback menu's editor can take them too)
+		ImVector<ImWchar> g_extraRanges, g_extraRangesBig;
+		std::string       g_extraFont;
+		void ExtraLetters()
+		{
+			if (!tr::Count()) tr::Load();   // (the language's file: the fonts are made before the game's data loads)
+			ImFontGlyphRangesBuilder b, big;
+			bool any = false, cjk = false;
+			tr::EachText([&](const std::string& t) {
+				for (std::size_t i = 0; i < t.size();) {
+					const unsigned char l = static_cast<unsigned char>(t[i]);
+					const int n = l < 0x80 ? 1 : l >= 0xF0 ? 4 : l >= 0xE0 ? 3 : l >= 0xC0 ? 2 : 1;
+					unsigned int c = n == 1 ? l : l & (0x7F >> n);
+					for (int k = 1; k < n && i + k < t.size(); ++k) c = (c << 6) | (static_cast<unsigned char>(t[i + k]) & 0x3F);
+					i += n;
+					if (c > 0x24F && !(c >= 0x2010 && c <= 0x2027) && c != 0x2212 && c < 0x10000) {
+						b.AddChar(static_cast<ImWchar>(c)); big.AddChar(static_cast<ImWchar>(c)); any = true;
+						cjk = cjk || (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF);
+					}
+				}
+			});
+			const std::string& lang = tr::Language();
+			auto& io = ImGui::GetIO();
+			if (lang == "chinese") { big.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon()); any = cjk = true; }
+			else if (lang == "japanese") { big.AddRanges(io.Fonts->GetGlyphRangesJapanese()); any = cjk = true; }
+			else if (lang == "korean") { big.AddRanges(io.Fonts->GetGlyphRangesKorean()); any = cjk = true; }
+			if (!any) return;
+			b.BuildRanges(&g_extraRanges);
+			big.BuildRanges(&g_extraRangesBig);
+			wchar_t win[MAX_PATH]{};
+			GetWindowsDirectoryW(win, MAX_PATH);
+			const auto fonts = std::filesystem::path(win) / L"Fonts";
+			const std::vector<const wchar_t*> pick = !cjk ? std::vector<const wchar_t*>{ L"segoeui.ttf", L"arial.ttf" }
+				: lang == "japanese" ? std::vector<const wchar_t*>{ L"YuGothM.ttc", L"meiryo.ttc", L"msgothic.ttc", L"msyh.ttc" }
+				: lang == "korean"   ? std::vector<const wchar_t*>{ L"malgun.ttf", L"gulim.ttc", L"msyh.ttc" }
+				                     : std::vector<const wchar_t*>{ L"msyh.ttc", L"msyh.ttf", L"simsun.ttc", L"msjh.ttc", L"YuGothM.ttc" };
+			std::error_code ec;
+			for (const auto* f : pick)
+				if (std::filesystem::exists(fonts / f, ec)) { g_extraFont = (fonts / f).string(); break; }
+			if (g_extraFont.empty()) logger::warn("translation: no Windows font with its letters found");
+			else logger::info("translation: its letters from {}", g_extraFont);
+		}
+
 		void LoadFonts()
 		{
 			auto& io = ImGui::GetIO();
 			const auto dir = Root() / L"Fonts";
-			auto load = [&](const wchar_t* f, float px) -> ImFont* {
+			ExtraLetters();
+			auto load = [&](const wchar_t* f, float px, bool big = false) -> ImFont* {
 				const auto p = (dir / f).string();
 				std::error_code ec;
 				if (!std::filesystem::exists(dir / f, ec)) { logger::warn("font missing: {}", p); return nullptr; }
 				static const ImWchar ranges[] = { 0x0020, 0x024F, 0x2010, 0x2027, 0x2190, 0x2193, 0x2212, 0x2212, 0 };   // Latin (Western and Central European), punctuation, arrows
-				return io.Fonts->AddFontFromFileTTF(p.c_str(), px, nullptr, ranges);
+				ImFont* font = io.Fonts->AddFontFromFileTTF(p.c_str(), px, nullptr, ranges);
+				if (font && !g_extraFont.empty()) {   // the translation's other letters, in the same size
+					ImFontConfig cfg;
+					cfg.MergeMode = true;
+					cfg.OversampleH = 1;
+					io.Fonts->AddFontFromFileTTF(g_extraFont.c_str(), px, &cfg, (big ? g_extraRangesBig : g_extraRanges).Data);
+				}
+				return font;
 			};
-			g_fonts.ui = load(L"BarlowCondensed-Medium.ttf", 19);
+			g_fonts.ui = load(L"BarlowCondensed-Medium.ttf", 19, true);
 			if (!g_fonts.ui) g_fonts.ui = io.Fonts->AddFontDefault();
 			g_fonts.uiBig = load(L"BarlowCondensed-SemiBold.ttf", 24);
 			g_fonts.head = load(L"Cinzel-SemiBold.ttf", 22);
 			g_fonts.headBig = load(L"Cinzel-SemiBold.ttf", 34);
-			g_fonts.book = load(L"IMFellEnglish-Regular.ttf", 30);        // drawn at 15px and up: loaded large for sharp text
+			g_fonts.book = load(L"IMFellEnglish-Regular.ttf", 30, true);        // drawn at 15px and up: loaded large for sharp text
 			book::SetEm(book::EmFactorOf((dir / L"IMFellEnglish-Regular.ttf").string().c_str()));   // CSS em -> ImGui size
 			g_fonts.bookItalic = load(L"IMFellEnglish-Italic.ttf", 30);
 			io.FontDefault = g_fonts.ui;

@@ -89,6 +89,11 @@ namespace hq::tr
 	const std::string& Language() { return g_lang; }
 	std::size_t        Count() { const Map* m = g_cur; return m ? m->size() : 0; }
 
+	void EachText(const std::function<void(const std::string&)>& f)
+	{
+		if (const Map* m = g_cur) for (const auto& [k, v] : *m) f(v);
+	}
+
 	std::string AllJson()
 	{
 		const Map* m = g_cur;

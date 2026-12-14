@@ -14,8 +14,8 @@
 	--dd-line: rgba(160, 118, 84, 0.28); --dd-line2: rgba(160, 118, 84, 0.55);
 	--dd-red: #8c1a12; --dd-red-hi: #b8281c; --dd-red-edge: #a0402c;
 	--dd-good: #4cbb4c; --dd-warn: #d9a54e; --dd-bad: #c8493a; --dd-info: #8fb0cf;
-	--dd-font: "Barlow Condensed", "Futura Condensed", "Arial Narrow", sans-serif;
-	--book: "IM Fell English", Georgia, serif;
+	--dd-font: "Barlow Condensed", "Futura Condensed", "Arial Narrow", "Microsoft YaHei", "Microsoft JhengHei", "Yu Gothic", "Malgun Gothic", "Segoe UI", sans-serif;   /* (Chinese, Japanese, Korean, Cyrillic: Windows' own) */
+	--book: "IM Fell English", Georgia, "SimSun", "Microsoft YaHei", "Yu Mincho", "Batang", serif;
 	--ease: cubic-bezier(.2, .7, .2, 1);
 	--fs: .9;   /* Settings' Text size (90% as it comes) */
 }
