@@ -68,6 +68,52 @@ namespace hq::rules
 			return h;
 		}
 		bool IsWord(std::string_view w) { return std::binary_search(g_words.begin(), g_words.end(), Hash(w)); }
+
+		// UTF-8, a character at a time (a broken one: U+FFFD)
+		char32_t Utf8Next(std::string_view s, std::size_t& i)
+		{
+			const unsigned char c = static_cast<unsigned char>(s[i]);
+			if (c < 0x80) { ++i; return c; }
+			const int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+			if (!n || i + n >= s.size()) { ++i; return 0xFFFD; }   // (not a lead byte, or cut off)
+			char32_t cp = c & (0x3F >> n);
+			for (int k = 1; k <= n; ++k) {
+				const unsigned char x = static_cast<unsigned char>(s[i + k]);
+				if ((x & 0xC0) != 0x80) { i += k; return 0xFFFD; }
+				cp = (cp << 6) | (x & 0x3F);
+			}
+			i += n + 1;
+			return cp;
+		}
+		void AppendUtf8(std::string& o, char32_t c)
+		{
+			if (c < 0x80) o += static_cast<char>(c);
+			else if (c < 0x800) { o += static_cast<char>(0xC0 | (c >> 6)); o += static_cast<char>(0x80 | (c & 0x3F)); }
+			else if (c < 0x10000) { o += static_cast<char>(0xE0 | (c >> 12)); o += static_cast<char>(0x80 | ((c >> 6) & 0x3F)); o += static_cast<char>(0x80 | (c & 0x3F)); }
+			else { o += static_cast<char>(0xF0 | (c >> 18)); o += static_cast<char>(0x80 | ((c >> 12) & 0x3F)); o += static_cast<char>(0x80 | ((c >> 6) & 0x3F)); o += static_cast<char>(0x80 | (c & 0x3F)); }
+		}
+		bool IsCJK(char32_t c)
+		{
+			return (c >= 0x3040 && c <= 0x30FF) || (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) ||
+			       (c >= 0xF900 && c <= 0xFAFF) || (c >= 0x20000 && c <= 0x2FA1F) || (c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F);
+		}
+		// letters of the alphabets with upper and lower case: Latin (with its accented letters), Greek, Cyrillic
+		bool IsLetter(char32_t c)
+		{
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7) ||
+			       (c >= 0x370 && c <= 0x3FF && c != 0x37E && c != 0x387) || (c >= 0x400 && c <= 0x52F);
+		}
+		char32_t Lower(char32_t c)
+		{
+			if (c >= 'A' && c <= 'Z') return c + 32;
+			if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 32;
+			if (c >= 0x100 && c <= 0x17F && !(c & 1) && c != 0x130 && c != 0x138) return c + 1;   // (Latin Extended-A's pairs; near enough)
+			if (c >= 0x391 && c <= 0x3AB && c != 0x3A2) return c + 32;                            // Greek
+			if (c >= 0x410 && c <= 0x42F) return c + 32;                                          // Cyrillic А-Я
+			if (c >= 0x400 && c <= 0x40F) return c + 80;                                          // Ѐ-Џ
+			if (c >= 0x460 && c <= 0x52F && !(c & 1)) return c + 1;                               // (the rest of Cyrillic's pairs)
+			return c;
+		}
 		std::mutex                              g_craftMtx;
 		std::unordered_map<std::uint64_t, double> g_craft;
 	}
@@ -104,7 +150,9 @@ namespace hq::rules
 		if (!g_wordsReady) return 1.0;   // (not loaded yet: no judgement)
 		const std::uint64_t key = Hash(text);
 		{ std::lock_guard lk(g_craftMtx); if (auto it = g_craft.find(key); it != g_craft.end()) return it->second; }
-		// the words, lower case (letters and apostrophes; an apostrophe's tail dropped: "dragon's" is "dragon")
+		// the words, lower case (letters and apostrophes; an apostrophe's tail dropped: "dragon's" is "dragon"). Letters of
+		// any language: Latin, Greek, Cyrillic (Russian, Ukrainian...) make words as English does; a Chinese, Japanese or
+		// Korean character is a word of its own
 		std::vector<std::string> words;
 		std::vector<std::string> sentences;
 		std::string w, sent;
@@ -113,11 +161,14 @@ namespace hq::rules
 			if (!w.empty()) { words.push_back(w); sent += w; sent += ' '; }
 			w.clear();
 		};
-		for (char ch : text) {
-			const unsigned char c = static_cast<unsigned char>(ch);
-			if (std::isalpha(c) || c == '\'') { w += static_cast<char>(std::tolower(c)); continue; }
+		for (std::size_t i = 0; i < text.size();) {
+			std::size_t at = i;
+			const char32_t c = Utf8Next(text, i);
+			if (IsCJK(c)) { endWord(); w.assign(text.substr(at, i - at)); endWord(); continue; }
+			if (c == '\'' || c == 0x2019) { w += '\''; continue; }
+			if (IsLetter(c)) { AppendUtf8(w, Lower(c)); continue; }
 			endWord();
-			if (c == '.' || c == '!' || c == '?' || c == '\n') { if (!sent.empty()) sentences.push_back(sent); sent.clear(); }
+			if (c == '.' || c == '!' || c == '?' || c == '\n' || c == 0x3002 || c == 0xFF01 || c == 0xFF1F) { if (!sent.empty()) sentences.push_back(sent); sent.clear(); }
 		}
 		endWord();
 		if (!sent.empty()) sentences.push_back(sent);
@@ -125,8 +176,14 @@ namespace hq::rules
 		if (!words.empty()) {
 			// real words: of those three letters or more, the share in the dictionary or Tamriel's names (85% or more is
 			// full marks - names and the odd coinage are fine; half or less is nothing)
+			// (only words in the Latin alphabet are looked up: there's no dictionary here for other languages, so their
+			// words count as real; gibberish in them is still caught by the variety and the repeats below)
 			int longN = 0, real = 0;
-			for (auto& x : words) if (x.size() >= 3) { ++longN; if (IsWord(x)) ++real; }
+			for (auto& x : words) {
+				const bool latin = std::all_of(x.begin(), x.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x80; });
+				if (!latin) { ++longN; ++real; continue; }
+				if (x.size() >= 3) { ++longN; if (IsWord(x)) ++real; }
+			}
 			const double realFrac = longN ? static_cast<double>(real) / longN : 0;
 			const double wordScore = std::clamp((realFrac - .5) / .35, 0.0, 1.0);
 			// variety: the share of different words in each run of 50 (prose runs .6-.8; one word repeated, near 0)
@@ -152,9 +209,18 @@ namespace hq::rules
 		return g_craft[key] = craft;
 	}
 
+	// a text's length in characters, not bytes (a Russian letter is two bytes, a Chinese one three); a Chinese, Japanese
+	// or Korean character counts as two, carrying about what two of ours do
+	double CharCount(std::string_view t)
+	{
+		double n = 0;
+		for (std::size_t i = 0; i < t.size();) { const char32_t c = Utf8Next(t, i); n += IsCJK(c) ? 2 : 1; }
+		return n;
+	}
+
 	double EffortChars(std::string_view visibleText, const Effort& e)
 	{
-		const double len = static_cast<double>(visibleText.size());
+		const double len = CharCount(visibleText);
 		if (!g_judging) return len;   // (not judged: every character counts)
 		double base = e.typed < 0 ? len * .6 : std::min(e.typed, e.secs * 5) + .5 * e.pasted;
 		base = std::min(base, len);

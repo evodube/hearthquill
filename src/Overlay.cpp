@@ -389,6 +389,9 @@ namespace hq::overlay
 			});
 			const std::string& lang = tr::Language();
 			auto& io = ImGui::GetIO();
+			// Greek and Cyrillic always (Russian, Ukrainian... book titles and text in the print run and the fallback menu)
+			static const ImWchar kGreekCyrillic[] = { 0x0370, 0x03FF, 0x0400, 0x052F, 0 };
+			b.AddRanges(kGreekCyrillic); big.AddRanges(kGreekCyrillic); any = true;
 			if (lang == "chinese") { big.AddRanges(io.Fonts->GetGlyphRangesChineseSimplifiedCommon()); any = cjk = true; }
 			else if (lang == "japanese") { big.AddRanges(io.Fonts->GetGlyphRangesJapanese()); any = cjk = true; }
 			else if (lang == "korean") { big.AddRanges(io.Fonts->GetGlyphRangesKorean()); any = cjk = true; }

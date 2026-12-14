@@ -62,6 +62,7 @@ namespace hq::rules
 	void   LoadWords();     // the word lists (SKSE\Plugins\Hearthquill\words.txt, lore.txt); in the background, once
 	bool   WordsReady();
 	// the characters a book is priced and read by: its effort, as writing (Craft)
+	double CharCount(std::string_view text);   // characters, not bytes (Chinese, Japanese, Korean ones count two)
 	double EffortChars(std::string_view visibleText, const Effort& e);
 	inline constexpr double kTitleRep = 25;   // the most reputation one title can bring: write new books, not 100 copies of one
 	inline const char* CraftName(double c) { return c >= .8 ? N_("Fine") : c >= .5 ? N_("Fair") : c >= .2 ? N_("Thin") : N_("Gibberish"); }
