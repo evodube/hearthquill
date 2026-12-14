@@ -1,0 +1,33 @@
+
+  CommonLibSSE.vcxproj -> D:\a\hearthquill\hearthquill\build\extern\CommonLibSSE-NG\Release\CommonLibSSE.lib
+  cmake_pch.cxx
+  __HearthquillPlugin.cpp
+  Audio.cpp
+  Book.cpp
+  BookPool.cpp
+  BookText.cpp
+  Editor.cpp
+  Game.cpp
+  GameCursor.cpp
+  Hub.cpp
+  Menu.cpp
+  Overlay.cpp
+  PressRig.cpp
+  Print.cpp
+  Reader.cpp
+  Rules.cpp
+  Serialization.cpp
+  SmfPage.cpp
+  State.cpp
+  Sync.cpp
+  Tr.cpp
+  Generating Code...
+  Compiling...
+  TypeFace.cpp
+  WebMenu.cpp
+  Render3D.cpp
+  Scene.cpp
+  main.cpp
+  Generating Code...
+     Creating library D:/a/hearthquill/hearthquill/build/Release/Hearthquill.lib and object D:/a/hearthquill/hearthquill/build/Release/Hearthquill.exp
+  Hearthquill.vcxproj -> D:\a\hearthquill\hearthquill\build\Release\Hearthquill.dll
