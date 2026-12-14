@@ -1015,7 +1015,10 @@ namespace hq::print
 				Scene::Place(idShears, at, base * RotZL(bd.shOpen), .32f);
 				Scene::Place(idShearsB, at, base * RotZL(-bd.shOpen), .32f);
 			} else if (ph == "glue") {
-				if (pressed) { bd.drag = true; g_lastPX = 1e9; }
+				// the brush in hand: pressed, or the button still held from the cut (that press came before the paste step,
+				// so it never counted - the brush wouldn't take until you let go and pressed again)
+				Scene::Hide(idBrush, false);
+				if (pressed || (down && !bd.drag)) { bd.drag = true; g_lastPX = 1e9; }
 				if (released) { bd.drag = false; g_lastPX = 1e9; }
 				// the brush's sound follows how fast it's moving on the leather
 				{
@@ -1033,8 +1036,8 @@ namespace hq::print
 				Scene::Place(idBrush, L(hx, bd.drag ? Y0 + .25 : Y0 + 4, hz), {});
 				if (bd.drag && down) {
 					const double c = Paste(hx, hz);
-					Label(hq::tr::F("Pasted %d%%", (int)std::round(std::min(1.0, c / .92) * 100)));
-					if (c >= .92) {
+					Label(hq::tr::F("Pasted %d%%", (int)std::round(std::min(1.0, c / .85) * 100)));
+					if (c >= .85) {   // (85% of it: the last corners were hard to find, the paste on them hard to see)
 						bd.drag = false; bd.phase = "pasted"; Label(T("Pasted"), 1); DrawCover(true); g_coverDirty = false;
 						Audio::SetLoop("loop_glue", 0.f);
 						After(.6, StartPlace);
@@ -1330,7 +1333,9 @@ namespace hq::print
 		constexpr ImU32 kOk = IM_COL32(159, 211, 138, 255), kBad = IM_COL32(255, 122, 92, 255), kLegend = IM_COL32(232, 207, 122, 255);
 		ImU32 Alpha(ImU32 c, float a) { const int al = (int)(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.f, 1.f)); return (c & ~IM_COL32_A_MASK) | ((ImU32)al << IM_COL32_A_SHIFT); }
 		float TW(ImFont* f, const std::string& s) { return f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, s.c_str()).x; }
-		std::string Upper(std::string s) { for (auto& c : s) c = (char)std::toupper((unsigned char)c); return s; }
+		// capitals for the HUD's titles: a-z only - toupper on the bytes of a UTF-8 letter (the C library going by the game's
+		// code page, a Chinese system's 936) mangled Chinese titles into ????
+		std::string Upper(std::string s) { for (auto& c : s) if (c >= 'a' && c <= 'z') c = (char)(c - 32); return s; }
 		float Measure(ImFont* f, const std::string& s, float track) { return TW(f, s) + (s.empty() ? 0 : (s.size() - 1) * track * f->FontSize); }
 		void Tracked(ImDrawList* dl, ImFont* f, ImVec2 p, ImU32 c, const std::string& s, float track)
 		{

@@ -168,7 +168,7 @@ namespace hq::menu
 				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.1f, .07f, .04f, 1));
 			}
 			std::string up = label;
-			for (auto& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+			for (auto& c : up) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);   // (a-z only: UTF-8 letters left whole)
 			const bool r = ImGui::Button(up.c_str(), size);
 			if (primary) ImGui::PopStyleColor(3);
 			if (!enabled) ImGui::EndDisabled();
@@ -222,7 +222,7 @@ namespace hq::menu
 		float BtnW(const char* label)
 		{
 			std::string up = label;
-			for (auto& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+			for (auto& c : up) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);   // (a-z only: UTF-8 letters left whole)
 			return ImGui::CalcTextSize(up.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
 		}
 
@@ -955,7 +955,7 @@ namespace hq::menu
 				const bool on = g_tab == t[0];
 				std::string label = T(t[1]);
 				if (std::string(t[0]) == "lib" && g_have) label += " (" + std::to_string(S["lib"].size()) + ")";
-				for (auto& c : label) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+				for (auto& c : label) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);   // (a-z only: UTF-8 letters left whole)
 				const ImVec2 ts = ImGui::CalcTextSize(label.c_str()), p = ImGui::GetCursorScreenPos();
 				ImGui::PushID(t[0]);
 				if (ImGui::InvisibleButton("tab", { ts.x, ts.y + 12 })) g_tab = t[0];
