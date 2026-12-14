@@ -138,7 +138,7 @@ msgstr ""
 msgid "%s / %s characters  ·  %s words"
 msgstr ""
 
-#: src/Menu.cpp:306 src/Menu.cpp:309 data/Magelight/Hearthquill/views/menu/menu.js:638
+#: src/Menu.cpp:306 src/Menu.cpp:309 data/Magelight/Hearthquill/views/menu/menu.js:642
 msgid "Nothing to save yet."
 msgstr ""
 
@@ -222,11 +222,11 @@ msgstr ""
 msgid "The key that opens and closes this menu."
 msgstr ""
 
-#: src/Menu.cpp:473 src/SmfPage.cpp:25 data/Magelight/Hearthquill/views/menu/menu.js:601
+#: src/Menu.cpp:473 src/SmfPage.cpp:27 data/Magelight/Hearthquill/views/menu/menu.js:601
 msgid "Menu key"
 msgstr ""
 
-#: src/Menu.cpp:477 src/SmfPage.cpp:24 data/Magelight/Hearthquill/views/menu/menu.js:602
+#: src/Menu.cpp:477 src/SmfPage.cpp:26 data/Magelight/Hearthquill/views/menu/menu.js:602
 msgid "Press a key...  (Esc cancels)"
 msgstr ""
 
@@ -246,27 +246,27 @@ msgstr ""
 msgid "Unbind"
 msgstr ""
 
-#: src/Menu.cpp:488 data/Magelight/Hearthquill/views/menu/menu.js:613
+#: src/Menu.cpp:488 data/Magelight/Hearthquill/views/menu/menu.js:617
 msgid "Sound"
 msgstr ""
 
-#: src/Menu.cpp:489 data/Magelight/Hearthquill/views/menu/menu.js:613
+#: src/Menu.cpp:489 data/Magelight/Hearthquill/views/menu/menu.js:617
 msgid "How loud Hearthquill's own sounds are. The game's volume settings don't touch these."
 msgstr ""
 
-#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:597
+#: src/Menu.cpp:491 src/SmfPage.cpp:48 data/Magelight/Hearthquill/views/menu/menu.js:597
 msgid "Master"
 msgstr ""
 
-#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:597
+#: src/Menu.cpp:491 src/SmfPage.cpp:48 data/Magelight/Hearthquill/views/menu/menu.js:597
 msgid "Printing press"
 msgstr ""
 
-#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:598
+#: src/Menu.cpp:491 src/SmfPage.cpp:48 data/Magelight/Hearthquill/views/menu/menu.js:598
 msgid "Binding bench"
 msgstr ""
 
-#: src/Menu.cpp:491 src/SmfPage.cpp:39 data/Magelight/Hearthquill/views/menu/menu.js:598
+#: src/Menu.cpp:491 src/SmfPage.cpp:48 data/Magelight/Hearthquill/views/menu/menu.js:598
 msgid "Shop and reader"
 msgstr ""
 
@@ -330,7 +330,7 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: src/Menu.cpp:605 data/Magelight/Hearthquill/views/menu/menu.js:656
+#: src/Menu.cpp:605 data/Magelight/Hearthquill/views/menu/menu.js:660
 msgid "Deleted the draft \"%s\""
 msgstr ""
 
@@ -382,11 +382,11 @@ msgstr ""
 msgid "On merchants' shelves: %d %s, waiting for readers"
 msgstr ""
 
-#: src/Menu.cpp:681 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:504
+#: src/Menu.cpp:681 src/Print.cpp:1158 data/Magelight/Hearthquill/views/menu/menu.js:504
 msgid "copy"
 msgstr ""
 
-#: src/Menu.cpp:681 src/Print.cpp:1111 data/Magelight/Hearthquill/views/menu/menu.js:504
+#: src/Menu.cpp:681 src/Print.cpp:1158 data/Magelight/Hearthquill/views/menu/menu.js:504
 msgid "copies"
 msgstr ""
 
@@ -426,11 +426,11 @@ msgstr ""
 msgid "Buy a printing press, 1,000g"
 msgstr ""
 
-#: src/Menu.cpp:722 data/Magelight/Hearthquill/views/menu/menu.js:668
+#: src/Menu.cpp:722 data/Magelight/Hearthquill/views/menu/menu.js:672
 msgid "You need 1,000 gold."
 msgstr ""
 
-#: src/Menu.cpp:723 data/Magelight/Hearthquill/views/menu/menu.js:669
+#: src/Menu.cpp:723 data/Magelight/Hearthquill/views/menu/menu.js:673
 msgid "You bought a printing press"
 msgstr ""
 
@@ -470,7 +470,7 @@ msgstr ""
 msgid "Buy %d (%dg)"
 msgstr ""
 
-#: src/Menu.cpp:792 data/Magelight/Hearthquill/views/menu/menu.js:677
+#: src/Menu.cpp:792 data/Magelight/Hearthquill/views/menu/menu.js:681
 msgid "Not enough gold."
 msgstr ""
 
@@ -478,7 +478,7 @@ msgstr ""
 msgid "Fine  +10%"
 msgstr ""
 
-#: src/Menu.cpp:809 src/Print.cpp:1587 src/Rules.h:31
+#: src/Menu.cpp:809 src/Print.cpp:1634 src/Rules.h:31
 msgid "Good"
 msgstr ""
 
@@ -514,7 +514,7 @@ msgstr ""
 msgid "Pick a book and how many copies, then start printing. A run is four steps at the press, and how well you do each sets the copies' grade."
 msgstr ""
 
-#: src/Menu.cpp:846 src/Print.cpp:1042 data/Magelight/Hearthquill/views/menu/menu.js:570
+#: src/Menu.cpp:846 src/Print.cpp:1089 data/Magelight/Hearthquill/views/menu/menu.js:570
 msgid "Ink the type"
 msgstr ""
 
@@ -522,7 +522,7 @@ msgstr ""
 msgid "Roll ink over the raised type. Even it out, don't flood it: badly inked type smudges every copy."
 msgstr ""
 
-#: src/Menu.cpp:847 src/Print.cpp:1043 data/Magelight/Hearthquill/views/menu/menu.js:571
+#: src/Menu.cpp:847 src/Print.cpp:1090 data/Magelight/Hearthquill/views/menu/menu.js:571
 msgid "Lay the paper"
 msgstr ""
 
@@ -530,7 +530,7 @@ msgstr ""
 msgid "Set a sheet on the inked type, square to it. Each copy is a sheet of its own."
 msgstr ""
 
-#: src/Menu.cpp:848 src/Print.cpp:1044 data/Magelight/Hearthquill/views/menu/menu.js:572
+#: src/Menu.cpp:848 src/Print.cpp:1091 data/Magelight/Hearthquill/views/menu/menu.js:572
 msgid "Pull the press"
 msgstr ""
 
@@ -538,7 +538,7 @@ msgstr ""
 msgid "Haul the bar round and let go in the gold band, twice."
 msgstr ""
 
-#: src/Menu.cpp:849 src/Print.cpp:1045 data/Magelight/Hearthquill/views/menu/menu.js:573
+#: src/Menu.cpp:849 src/Print.cpp:1092 data/Magelight/Hearthquill/views/menu/menu.js:573
 msgid "Bind the book"
 msgstr ""
 
@@ -570,339 +570,339 @@ msgstr ""
 msgid "Opening your books..."
 msgstr ""
 
-#: src/Print.cpp:389 src/Print.cpp:396
+#: src/Print.cpp:436 src/Print.cpp:443
 msgid "%d over-inked"
 msgstr ""
 
-#: src/Print.cpp:389
+#: src/Print.cpp:436
 msgid "Evenly inked"
 msgstr ""
 
-#: src/Print.cpp:389
+#: src/Print.cpp:436
 msgid "Patchy ink"
 msgstr ""
 
-#: src/Print.cpp:396
+#: src/Print.cpp:443
 msgid "Even coverage %d%%%s"
 msgstr ""
 
-#: src/Print.cpp:396
+#: src/Print.cpp:443
 msgid "%d heavy (wet)"
 msgstr ""
 
-#: src/Print.cpp:425
+#: src/Print.cpp:472
 msgid "Drag the sheet onto the inked type"
 msgstr ""
 
-#: src/Print.cpp:438
+#: src/Print.cpp:485
 msgid "Line it up over the type"
 msgstr ""
 
-#: src/Print.cpp:439
+#: src/Print.cpp:486
 msgid "Laid square on the type"
 msgstr ""
 
-#: src/Print.cpp:454
+#: src/Print.cpp:501
 msgid "First pull"
 msgstr ""
 
-#: src/Print.cpp:467
+#: src/Print.cpp:514
 msgid "A clean impression"
 msgstr ""
 
-#: src/Print.cpp:467
+#: src/Print.cpp:514
 msgid "Too hard: a heavy impression"
 msgstr ""
 
-#: src/Print.cpp:467
+#: src/Print.cpp:514
 msgid "Too light: a faint impression"
 msgstr ""
 
-#: src/Print.cpp:469
+#: src/Print.cpp:516
 msgid "Second pull"
 msgstr ""
 
-#: src/Print.cpp:475
+#: src/Print.cpp:522
 msgid "Turned over: the printed page"
 msgstr ""
 
-#: src/Print.cpp:553
+#: src/Print.cpp:600
 msgid "Punch the holes: hold on the pencil mark and push down"
 msgstr ""
 
-#: src/Print.cpp:709
+#: src/Print.cpp:756
 msgid "Cut the cover from this run's Leather: shears along the scored line"
 msgstr ""
 
-#: src/Print.cpp:725
+#: src/Print.cpp:772
 msgid "Bring the shears to the scored line"
 msgstr ""
 
-#: src/Print.cpp:794
+#: src/Print.cpp:841
 msgid "A clean cut"
 msgstr ""
 
-#: src/Print.cpp:794
+#: src/Print.cpp:841
 msgid "A little wavy"
 msgstr ""
 
-#: src/Print.cpp:794
+#: src/Print.cpp:841
 msgid "Ragged edges"
 msgstr ""
 
-#: src/Print.cpp:805
+#: src/Print.cpp:852
 msgid "Brush paste over the leather"
 msgstr ""
 
-#: src/Print.cpp:859
+#: src/Print.cpp:906
 msgid "Drag the sewn book onto the pasted leather"
 msgstr ""
 
-#: src/Print.cpp:880
+#: src/Print.cpp:927
 msgid "Punched %d of 5"
 msgstr ""
 
-#: src/Print.cpp:881
+#: src/Print.cpp:928
 msgid "Sew the string through each hole in turn: click the hole the needle waits over"
 msgstr ""
 
-#: src/Print.cpp:885
+#: src/Print.cpp:932
 msgid "Push it all the way through"
 msgstr ""
 
-#: src/Print.cpp:895
+#: src/Print.cpp:942
 msgid "Hold on the pencil mark"
 msgstr ""
 
-#: src/Print.cpp:897
+#: src/Print.cpp:944
 msgid "Push down"
 msgstr ""
 
-#: src/Print.cpp:915
+#: src/Print.cpp:962
 msgid "Stitch %d of 5"
 msgstr ""
 
-#: src/Print.cpp:916
+#: src/Print.cpp:963
 msgid "Tied off"
 msgstr ""
 
-#: src/Print.cpp:928
+#: src/Print.cpp:975
 msgid "Pass the needle through the hole it waits over"
 msgstr ""
 
-#: src/Print.cpp:940 src/Print.cpp:942
+#: src/Print.cpp:987 src/Print.cpp:989
 msgid "Cut 100%"
 msgstr ""
 
-#: src/Print.cpp:940
+#: src/Print.cpp:987
 msgid "Cut %d%% - follow the scored line all the way round"
 msgstr ""
 
-#: src/Print.cpp:989
+#: src/Print.cpp:1036
 msgid "Pasted %d%%"
 msgstr ""
 
-#: src/Print.cpp:991
+#: src/Print.cpp:1038
 msgid "Pasted"
 msgstr ""
 
-#: src/Print.cpp:1004
+#: src/Print.cpp:1051
 msgid "Fold the leather over: drag the free side across the book"
 msgstr ""
 
-#: src/Print.cpp:1005
+#: src/Print.cpp:1052
 msgid "Set it on the leather, spine to the fold line"
 msgstr ""
 
-#: src/Print.cpp:1014
+#: src/Print.cpp:1061
 msgid "Folded over"
 msgstr ""
 
-#: src/Print.cpp:1031 src/Print.cpp:1604
+#: src/Print.cpp:1078 src/Print.cpp:1651
 msgid "Bound"
 msgstr ""
 
-#: src/Print.cpp:1042
+#: src/Print.cpp:1089
 msgid "Roll the ink over the type: <b>hold and drag</b>, any way round. Even it out, don't flood it, then <b>Done</b>."
 msgstr ""
 
-#: src/Print.cpp:1043
+#: src/Print.cpp:1090
 msgid "Drag the sheet onto the inked type and let go: lined up, it lies square. <b>Each copy is a sheet of its own.</b>"
 msgstr ""
 
-#: src/Print.cpp:1044
+#: src/Print.cpp:1091
 msgid "Two pulls. <b>Hold and drag right</b> to haul the bar round, and let go in the <b>gold band</b>."
 msgstr ""
 
-#: src/Print.cpp:1045
+#: src/Print.cpp:1092
 msgid "Punch the holes (<b>hold and push down</b>), sew them, cut the cover along the scored line, paste it, set the book on and fold the leather over."
 msgstr ""
 
-#: src/Print.cpp:1052
+#: src/Print.cpp:1099
 msgid "Sheet %d of %d"
 msgstr ""
 
-#: src/Print.cpp:1099
+#: src/Print.cpp:1146
 msgid "Ink %d · Paper %d · Press %d · Binding %d → average %d. Fine is 85+ with no step under 70, Smudged is under 50 (or Ink under 25). Each copy is worth %lldg: they're in your pack, for any merchant who buys books."
 msgstr ""
 
-#: src/Print.cpp:1101
+#: src/Print.cpp:1148
 msgid "%s: %d copies of \"%s\""
 msgstr ""
 
-#: src/Print.cpp:1101
+#: src/Print.cpp:1148
 msgid "%s: 1 copy of \"%s\""
 msgstr ""
 
-#: src/Print.cpp:1111
+#: src/Print.cpp:1158
 msgid "<b>%d</b> %s · each worth <b>%lldg</b>"
 msgstr ""
 
-#: src/Print.cpp:1455
+#: src/Print.cpp:1502
 msgid "Step %d of 4"
 msgstr ""
 
-#: src/Print.cpp:1506
+#: src/Print.cpp:1553
 msgid "INK"
 msgstr ""
 
-#: src/Print.cpp:1506
+#: src/Print.cpp:1553
 msgid "PAPER"
 msgstr ""
 
-#: src/Print.cpp:1506
+#: src/Print.cpp:1553
 msgid "PRESS"
 msgstr ""
 
-#: src/Print.cpp:1506
+#: src/Print.cpp:1553
 msgid "BINDING"
 msgstr ""
 
-#: src/Print.cpp:1515
+#: src/Print.cpp:1562
 msgid "Roll the ink"
 msgstr ""
 
-#: src/Print.cpp:1515 src/Print.cpp:1522
+#: src/Print.cpp:1562 src/Print.cpp:1569
 msgid "Hold + drag"
 msgstr ""
 
-#: src/Print.cpp:1515 src/Print.cpp:1637 src/Print.cpp:1639
+#: src/Print.cpp:1562 src/Print.cpp:1684 src/Print.cpp:1686
 msgid "Done"
 msgstr ""
 
-#: src/Print.cpp:1515
+#: src/Print.cpp:1562
 msgid "Enter"
 msgstr ""
 
-#: src/Print.cpp:1516
+#: src/Print.cpp:1563
 msgid "Lay the sheet"
 msgstr ""
 
-#: src/Print.cpp:1516 src/Print.cpp:1524
+#: src/Print.cpp:1563 src/Print.cpp:1571
 msgid "Drag"
 msgstr ""
 
-#: src/Print.cpp:1517
+#: src/Print.cpp:1564
 msgid "Haul the bar"
 msgstr ""
 
-#: src/Print.cpp:1517
+#: src/Print.cpp:1564
 msgid "Hold + drag right"
 msgstr ""
 
-#: src/Print.cpp:1517
+#: src/Print.cpp:1564
 msgid "Set the pull"
 msgstr ""
 
-#: src/Print.cpp:1517
+#: src/Print.cpp:1564
 msgid "Let go"
 msgstr ""
 
-#: src/Print.cpp:1520
+#: src/Print.cpp:1567
 msgid "Punch a hole"
 msgstr ""
 
-#: src/Print.cpp:1520
+#: src/Print.cpp:1567
 msgid "Hold + push down"
 msgstr ""
 
-#: src/Print.cpp:1521
+#: src/Print.cpp:1568
 msgid "Sew a stitch"
 msgstr ""
 
-#: src/Print.cpp:1521
+#: src/Print.cpp:1568
 msgid "Click the hole"
 msgstr ""
 
-#: src/Print.cpp:1522
+#: src/Print.cpp:1569
 msgid "Cut"
 msgstr ""
 
-#: src/Print.cpp:1523
+#: src/Print.cpp:1570
 msgid "Paste"
 msgstr ""
 
-#: src/Print.cpp:1523
+#: src/Print.cpp:1570
 msgid "Hold + brush"
 msgstr ""
 
-#: src/Print.cpp:1524
+#: src/Print.cpp:1571
 msgid "Set the book"
 msgstr ""
 
-#: src/Print.cpp:1525
+#: src/Print.cpp:1572
 msgid "Fold the leather"
 msgstr ""
 
-#: src/Print.cpp:1525
+#: src/Print.cpp:1572
 msgid "Drag left"
 msgstr ""
 
-#: src/Print.cpp:1527 src/Print.cpp:1550
+#: src/Print.cpp:1574 src/Print.cpp:1597
 msgid "Stop"
 msgstr ""
 
-#: src/Print.cpp:1527
+#: src/Print.cpp:1574
 msgid "Esc"
 msgstr ""
 
-#: src/Print.cpp:1549
+#: src/Print.cpp:1596
 msgid "Stop the print run? <b>Nothing is used up.</b>"
 msgstr ""
 
-#: src/Print.cpp:1550
+#: src/Print.cpp:1597
 msgid "Keep going"
 msgstr ""
 
-#: src/Print.cpp:1573
+#: src/Print.cpp:1620
 msgid "Printed by hand"
 msgstr ""
 
-#: src/Print.cpp:1587
+#: src/Print.cpp:1634
 msgid "Smudged −15%"
 msgstr ""
 
-#: src/Print.cpp:1587
+#: src/Print.cpp:1634
 msgid "Fine +10%"
 msgstr ""
 
-#: src/Print.cpp:1601
+#: src/Print.cpp:1648
 msgid "Average <b>%d</b> · 85 Fine (no step under 70) · under 50 (or Ink under 25) Smudged"
 msgstr ""
 
-#: src/Print.cpp:1604
+#: src/Print.cpp:1651
 msgid "Inked"
 msgstr ""
 
-#: src/Print.cpp:1604
+#: src/Print.cpp:1651
 msgid "Paper laid"
 msgstr ""
 
-#: src/Print.cpp:1604
+#: src/Print.cpp:1651
 msgid "Pressed"
 msgstr ""
 
-#: src/Print.cpp:1610
+#: src/Print.cpp:1657
 msgid "Finished"
 msgstr ""
 
@@ -958,7 +958,7 @@ msgstr ""
 msgid "Master of the Written Word"
 msgstr ""
 
-#: src/Rules.h:31 src/Rules.h:63 data/Magelight/Hearthquill/views/menu/menu.js:65
+#: src/Rules.h:31 src/Rules.h:67 data/Magelight/Hearthquill/views/menu/menu.js:65
 msgid "Fine"
 msgstr ""
 
@@ -966,43 +966,43 @@ msgstr ""
 msgid "Smudged"
 msgstr ""
 
-#: src/Rules.h:63 data/Magelight/Hearthquill/views/menu/menu.js:65
+#: src/Rules.h:67 data/Magelight/Hearthquill/views/menu/menu.js:65
 msgid "Fair"
 msgstr ""
 
-#: src/Rules.h:63 data/Magelight/Hearthquill/views/menu/menu.js:65
+#: src/Rules.h:67 data/Magelight/Hearthquill/views/menu/menu.js:65
 msgid "Thin"
 msgstr ""
 
-#: src/Rules.h:63 data/Magelight/Hearthquill/views/menu/menu.js:65
+#: src/Rules.h:67 data/Magelight/Hearthquill/views/menu/menu.js:65
 msgid "Gibberish"
 msgstr ""
 
-#: src/Rules.h:87 data/Magelight/Hearthquill/views/menu/menu.js:45
+#: src/Rules.h:91 data/Magelight/Hearthquill/views/menu/menu.js:45
 msgid "Roll of Paper"
 msgstr ""
 
-#: src/Rules.h:88 data/Magelight/Hearthquill/views/menu/menu.js:45
+#: src/Rules.h:92 data/Magelight/Hearthquill/views/menu/menu.js:45
 msgid "Inkwell"
 msgstr ""
 
-#: src/Rules.h:89 data/Magelight/Hearthquill/views/menu/menu.js:45
+#: src/Rules.h:93 data/Magelight/Hearthquill/views/menu/menu.js:45
 msgid "Charcoal"
 msgstr ""
 
-#: src/Rules.h:90 data/Magelight/Hearthquill/views/menu/menu.js:45
+#: src/Rules.h:94 data/Magelight/Hearthquill/views/menu/menu.js:45
 msgid "Leather Strips"
 msgstr ""
 
-#: src/Rules.h:91 data/Magelight/Hearthquill/views/menu/menu.js:45
+#: src/Rules.h:95 data/Magelight/Hearthquill/views/menu/menu.js:45
 msgid "Leather"
 msgstr ""
 
-#: src/SmfPage.cpp:52 data/Magelight/Hearthquill/views/menu/menu.js:620
+#: src/SmfPage.cpp:61 data/Magelight/Hearthquill/views/menu/menu.js:624
 msgid "%s: %d texts translated"
 msgstr ""
 
-#: src/SmfPage.cpp:53 data/Magelight/Hearthquill/views/menu/menu.js:620
+#: src/SmfPage.cpp:62 data/Magelight/Hearthquill/views/menu/menu.js:624
 msgid "%s: no translation file, Hearthquill is in English"
 msgstr ""
 
@@ -1063,50 +1063,62 @@ msgid "No key: open the menu from Hearthhub, SKSE Menu Framework or the press."
 msgstr ""
 
 #: data/Magelight/Hearthquill/views/menu/menu.js:607
+msgid "Books"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:608
+msgid "Judge the writing"
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:609
+msgid "On: a book's worth and its readers' reputation count what you typed (pasted text half), the time spent and real words. Off: every book counts in full, pasted or not."
+msgstr ""
+
+#: data/Magelight/Hearthquill/views/menu/menu.js:611
 msgid "Size"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:608
+#: data/Magelight/Hearthquill/views/menu/menu.js:612
 msgid "Interface size"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:608
+#: data/Magelight/Hearthquill/views/menu/menu.js:612
 msgid "The whole menu, larger or smaller on your screen"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:608
+#: data/Magelight/Hearthquill/views/menu/menu.js:612
 msgid "Text size"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:608
+#: data/Magelight/Hearthquill/views/menu/menu.js:612
 msgid "The menu's words, larger or smaller (the book's own pages keep the game's size)"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:619
+#: data/Magelight/Hearthquill/views/menu/menu.js:623
 msgid "Language"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:621
+#: data/Magelight/Hearthquill/views/menu/menu.js:625
 msgid "Translations go in Data\\SKSE\\Plugins\\Hearthquill\\Translations as Hearthquill_<language>.po (Hearthquill_english.po there is the template)."
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:651
+#: data/Magelight/Hearthquill/views/menu/menu.js:655
 msgid "Delete the draft \"%s\"?"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:651
+#: data/Magelight/Hearthquill/views/menu/menu.js:655
 msgid "Its writing is gone for good."
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:663
+#: data/Magelight/Hearthquill/views/menu/menu.js:667
 msgid "Delete \"%s\"?"
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:663
+#: data/Magelight/Hearthquill/views/menu/menu.js:667
 msgid "The bound book and its printed copies in your pack go too. Copies already sold stay in the world."
 msgstr ""
 
-#: data/Magelight/Hearthquill/views/menu/menu.js:723
+#: data/Magelight/Hearthquill/views/menu/menu.js:728
 msgid "The menu now opens with %s"
 msgstr ""
 

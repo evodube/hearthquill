@@ -58,6 +58,10 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			hq::tr::Load();            // the game language's translation, if any
+			{   // Settings' Judge the writing (on: pasted text, time and gibberish count against a book)
+				const auto ini = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();
+				hq::rules::SetJudging(GetPrivateProfileIntA("General", "bJudgeWriting", 1, ini.c_str()) != 0);
+			}
 			hq::rules::LoadWords();   // the dictionaries a book's craft is judged by (before any book is priced)
 			hq::webmenu::Startup();    // the menu as a Magelight UI page, if Magelight is installed
 			if (!hq::pool::Init()) return;

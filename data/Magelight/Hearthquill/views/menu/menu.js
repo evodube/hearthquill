@@ -604,6 +604,10 @@
 			'<button class="btn sm" data-act="resetKey"' + (M.key.dik === 64 ? " disabled" : "") + ">" + esc(t("Reset")) + "</button>" +
 			'<button class="btn sm" data-act="unbindKey"' + (M.key.dik === 0 ? " disabled" : "") + ">" + esc(t("Unbind")) + "</button></div>" +
 			(M.key.dik === 0 ? '<p class="hint" style="margin:4px 14px 0">' + esc(t("No key: open the menu from Hearthhub, SKSE Menu Framework or the press.")) + "</p>" : "");
+		h += '<div class="head mt">' + esc(t("Books")) + "</div>" +
+			'<div class="set"><div class="main"><div class="t">' + esc(t("Judge the writing")) + '</div><div class="s">' +
+			esc(t("On: a book's worth and its readers' reputation count what you typed (pasted text half), the time spent and real words. Off: every book counts in full, pasted or not.")) + "</div></div>" +
+			'<button class="check' + (M.judge !== false ? " on" : "") + '" data-act="judge" data-ml-sound="uiselecton"></button></div>';
 		h += '<div class="head mt">' + esc(t("Size")) + "</div>";
 		[["ui", N("Interface size"), N("The whole menu, larger or smaller on your screen"), .7, 1.2], ["fs", N("Text size"), N("The menu's words, larger or smaller (the book's own pages keep the game's size)"), .8, 1.4]].forEach(([k, n, s2, lo, hi]) => {
 			const val = M[k] || SIZE_DEF[k], f = (val - lo) / (hi - lo);
@@ -684,6 +688,7 @@
 		},
 		bindKey: () => { U.capture = !U.capture; renderSet(); },
 		resetKey: () => { send("ui", { key: 64 }); M.key = { dik: 64, name: "F6" }; renderSet(); },
+		judge: () => { M.judge = M.judge === false; U.craftFor = ""; send("ui", { judge: M.judge }); renderSet(); },
 		unbindKey: () => { send("ui", { key: 0 }); M.key = { dik: 0, name: "None" }; renderSet(); },
 		resetScale: (el) => { M[el.dataset.v] = SIZE_DEF[el.dataset.v]; applyScale(); sendScale(); renderSet(); },
 		resetVol: (el) => { const g = +el.dataset.v; setVol(g, M.defs[g], true); renderSet(); },

@@ -5,6 +5,8 @@
 
 #include "Audio.h"
 #include "Overlay.h"
+#include "Rules.h"
+#include "Sync.h"
 
 namespace hq::smf
 {
@@ -32,6 +34,13 @@ namespace hq::smf
 				if (UI::Button(L("Open Hearthquill").c_str())) overlay::Open("desk");
 				Hint("The key that opens and closes Hearthquill's menu.");
 				if (!overlay::MenuKeyEnabled()) Hint("Hearthhub's launcher opens the menu now (this key only closes it). Untick Hearthquill in Hearthhub's settings to have it back.");
+			}
+
+			UI::SeparatorText(L("Books").c_str());
+			{
+				bool on = rules::Judging();
+				if (UI::Checkbox(L("Judge the writing").c_str(), &on)) SKSE::GetTaskInterface()->AddTask([on] { sync::Rejudge(on); });
+				Hint("On: a book's worth and its readers' reputation count what you typed (pasted text half), the time spent and real words. Off: every book counts in full, pasted or not.");
 			}
 
 			UI::SeparatorText(L("Sound").c_str());

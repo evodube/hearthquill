@@ -94,8 +94,13 @@ namespace hq::rules
 	}
 	bool WordsReady() { return g_wordsReady; }
 
+	namespace { std::atomic<bool> g_judging{ true }; }
+	void SetJudging(bool on) { g_judging = on; }
+	bool Judging() { return g_judging; }
+
 	double Craft(std::string_view text)
 	{
+		if (!g_judging) return 1.0;
 		if (!g_wordsReady) return 1.0;   // (not loaded yet: no judgement)
 		const std::uint64_t key = Hash(text);
 		{ std::lock_guard lk(g_craftMtx); if (auto it = g_craft.find(key); it != g_craft.end()) return it->second; }
@@ -150,6 +155,7 @@ namespace hq::rules
 	double EffortChars(std::string_view visibleText, const Effort& e)
 	{
 		const double len = static_cast<double>(visibleText.size());
+		if (!g_judging) return len;   // (not judged: every character counts)
 		double base = e.typed < 0 ? len * .6 : std::min(e.typed, e.secs * 5) + .5 * e.pasted;
 		base = std::min(base, len);
 		return base * Craft(visibleText);

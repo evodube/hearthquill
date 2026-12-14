@@ -65,7 +65,7 @@ namespace hq::webmenu
 			const std::string vis = rules::VisibleText(text);
 			rules::Effort e;
 			if (effJ.is_object()) e = { effJ.value("typed", -1.0), effJ.value("pasted", 0.0), effJ.value("secs", 0.0) };
-			const std::size_t key = std::hash<std::string>{}(vis) ^ (std::hash<std::string>{}(effJ.dump()) * 31);
+			const std::size_t key = (std::hash<std::string>{}(vis) ^ (std::hash<std::string>{}(effJ.dump()) * 31)) + (rules::Judging() ? 0 : 7);
 			if (auto it = cache.find(key); it != cache.end()) return it->second;
 			if (cache.size() > 1024) cache.clear();
 			Judged j{ rules::EffortChars(vis, e), rules::Craft(vis) };
@@ -103,6 +103,7 @@ namespace hq::webmenu
 			m["vols"] = vols; m["defs"] = defs;
 			m["ui"] = IniFloat("fUIScale", .8f, .7f, 1.2f);
 			m["fs"] = IniFloat("fFontScale", .9f, .8f, 1.4f);
+			m["judge"] = rules::Judging();
 			m["lang"] = tr::Language();
 			m["ntr"] = tr::Count();
 			{ std::lock_guard lk(g_mtx); m["result"] = g_result; }
@@ -170,6 +171,7 @@ namespace hq::webmenu
 				Call("hqMeta", Meta());
 				return;
 			}
+			if (j.contains("judge")) { sync::Rejudge(j.value("judge", true)); Call("hqMeta", Meta()); return; }
 			if (j.contains("scale") && j["scale"].is_array() && j["scale"].size() >= 2) {
 				IniWrite("fUIScale", std::clamp(j["scale"][0].get<float>(), .7f, 1.2f));
 				IniWrite("fFontScale", std::clamp(j["scale"][1].get<float>(), .8f, 1.4f));

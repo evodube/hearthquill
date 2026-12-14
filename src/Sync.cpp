@@ -295,4 +295,15 @@ namespace hq::sync
 		static Sales s;
 		if (auto* h = RE::ScriptEventSourceHolder::GetSingleton()) h->AddEventSink<RE::TESContainerChangedEvent>(&s);
 	}
+
+	void Rejudge(bool on)
+	{
+		rules::SetJudging(on);
+		const auto ini = (std::filesystem::current_path() / "Data\\SKSE\\Plugins\\Hearthquill.ini").string();
+		WritePrivateProfileStringA("General", "bJudgeWriting", on ? "1" : "0", ini.c_str());
+		auto& st = GetState();
+		for (auto& L : st.lib) L.effChars = rules::EffortChars(rules::VisibleText(L.text), L.eff);
+		pool::ApplyAll();
+		logger::info("judge the writing: {}", on ? "on" : "off (every book counts as written in full)");
+	}
 }

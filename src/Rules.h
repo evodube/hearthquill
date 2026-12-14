@@ -54,6 +54,10 @@ namespace hq::rules
 	struct Effort { double typed = -1, pasted = 0, secs = 0; };
 	// Whether it reads as writing (0..1): real words (an English dictionary and Tamriel's own names - not keyboard mash),
 	// some variety in them (not one word over and over), and no sentence pasted in again and again
+	// Settings' "Judge the writing" (Hearthquill.ini bJudgeWriting, on by default): off, a book counts as written in full -
+	// pasted text, time spent and gibberish no longer matter (craft is Fine, every character counts)
+	void   SetJudging(bool on);
+	bool   Judging();
 	double Craft(std::string_view visibleText);
 	void   LoadWords();     // the word lists (SKSE\Plugins\Hearthquill\words.txt, lore.txt); in the background, once
 	bool   WordsReady();
